@@ -102,7 +102,7 @@ func (s *Service) Add(newWatchfolder *dto.NewWatchfolder) (*model.Watchfolder, e
 		s.startWatchfolder(w)
 	}
 
-	metrics.Gauge("watchfolder.created").Inc()
+	metrics.WatchfoldersCreated.Inc()
 	s.webhookService.Fire(dto.WatchfolderCreated, w.ToDTO())
 	s.websocketService.Broadcast(websocket.WatchfolderCreated, w.ToDTO())
 
@@ -142,7 +142,7 @@ func (s *Service) Update(uuid string, newWatchfolder *dto.NewWatchfolder) (*mode
 
 	debug.Watchfolder.Info("updated watchfolder (uuid: %s)", w.UUID)
 
-	metrics.Gauge("watchfolder.updated").Inc()
+	metrics.WatchfoldersUpdated.Inc()
 	s.webhookService.Fire(dto.WatchfolderUpdated, w.ToDTO())
 	s.websocketService.Broadcast(websocket.WatchfolderUpdated, w.ToDTO())
 
@@ -176,7 +176,7 @@ func (s *Service) Delete(uuid string) error {
 
 	debug.Watchfolder.Info("deleted watchfolder (uuid: %s)", uuid)
 
-	metrics.Gauge("watchfolder.deleted").Inc()
+	metrics.WatchfoldersDeleted.Inc()
 	s.webhookService.Fire(dto.WatchfolderDeleted, w.ToDTO())
 	s.websocketService.Broadcast(websocket.WatchfolderDeleted, w.ToDTO())
 
@@ -286,16 +286,20 @@ func (s *Service) processWatchfolder(watchfolder *model.Watchfolder) {
 
 		debug.Watchfolder.Debug("watchfolder processing (uuid: %s)", watchfolder.UUID)
 
+		scanStart := time.Now()
 		err = s.scanWatchfolder(wf, &fileStates)
+		metrics.WatchfolderScanDuration.Observe(time.Since(scanStart).Seconds())
 
 		// persist the result of this scan, a successful scan clears a previous error
 		var scanError string
 		if err != nil {
 			scanError = err.Error()
 			debug.Watchfolder.Error("walking watchfolder directory failed (uuid: %s): %v", watchfolder.UUID, err)
+			metrics.WatchfolderScans.WithLabelValues(metrics.ResultError).Inc()
+		} else {
+			metrics.WatchfolderScans.WithLabelValues(metrics.ResultSuccess).Inc()
 		}
 
-		metrics.Gauge("watchfolder.executed").Inc()
 		updated, err := s.repository.UpdateScanResult(wf.UUID, time.Now().UnixMilli(), scanError)
 		if err != nil {
 			debug.Log.Error("failed to update watchfolder internally (uuid: %s): %v", watchfolder.UUID, err)
@@ -456,6 +460,7 @@ func (s *Service) createTask(path string, watchfolder *model.Watchfolder) error 
 		debug.Log.Error("failed to create task for watchfolder (uuid: %s) file: %s: %v", watchfolder.UUID, path, err)
 		return err
 	}
+	metrics.WatchfolderFilesQueued.Inc()
 	debug.Watchfolder.Debug("created new task for watchfolder (uuid: %s), file: '%s'", watchfolder.UUID, path)
 	return nil
 }

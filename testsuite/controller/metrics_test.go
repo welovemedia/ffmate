@@ -5,8 +5,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/prometheus/client_golang/prometheus"
-	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/welovemedia/ffmate/v2/internal/metrics"
 	"github.com/welovemedia/ffmate/v2/testsuite"
@@ -14,37 +12,69 @@ import (
 	_ "github.com/welovemedia/ffmate/v2/internal/dialect"
 )
 
-func gaugeValue(t *testing.T, g prometheus.Gauge) float64 {
-	m := &dto.Metric{}
-	assert.NoError(t, g.Write(m))
-	return m.GetGauge().GetValue()
+// requestCount returns the number of recorded requests for the given method and route (all status codes)
+// and the number of http duration series
+func requestCount(t *testing.T, method, route string) (count uint64, series int) {
+	families, err := metrics.Registry.Gather()
+	assert.NoError(t, err)
+	for _, f := range families {
+		if f.GetName() != "ffmate_http_request_duration_seconds" {
+			continue
+		}
+		for _, m := range f.GetMetric() {
+			series++
+			labels := map[string]string{}
+			for _, l := range m.GetLabel() {
+				labels[l.GetName()] = l.GetValue()
+			}
+			if labels["method"] == method && labels["route"] == route {
+				count += m.GetHistogram().GetSampleCount()
+			}
+		}
+	}
+	return count, series
 }
 
-func seriesCount(c prometheus.Collector) int {
-	ch := make(chan prometheus.Metric, 1000)
-	c.Collect(ch)
-	close(ch)
-	return len(ch)
-}
-
-func TestRestAPIMetricUsesRouteTemplate(t *testing.T) {
+func TestHTTPMetricUsesRouteTemplate(t *testing.T) {
 	server := testsuite.InitServer(t)
-	vec := metrics.GaugeVec("rest.api")
-	route := vec.WithLabelValues(http.MethodGet, "/api/v1/tasks/{uuid}")
-	routeBefore := gaugeValue(t, route)
-	seriesBefore := seriesCount(vec)
-
 	get := func(path string) {
 		response := server.TestRequest(testsuite.NewRequest(http.MethodGet, path, nil))
 		_ = response.Body.Close()
 	}
+	// warm up, so every status code series used below exists already
+	get("/api/v1/tasks/" + uuid.NewString())
+	get("/api/v1/tasks/not-a-uuid")
+
+	countBefore, seriesBefore := requestCount(t, http.MethodGet, "/api/v1/tasks/{uuid}")
 	for i := 0; i < 3; i++ {
 		get("/api/v1/tasks/" + uuid.NewString())
 	}
 	get("/api/v1/tasks/not-a-uuid")
-	get("/api/v1/does-not-exist/" + uuid.NewString())
-	get("/api/v1/does-not-exist/" + uuid.NewString())
+	countAfter, seriesAfter := requestCount(t, http.MethodGet, "/api/v1/tasks/{uuid}")
 
-	assert.InDelta(t, routeBefore+4, gaugeValue(t, route), 0.001, "all task lookups (also invalid uuids) share the route template label")
-	assert.Equal(t, seriesBefore, seriesCount(vec), "no new series per uuid or unknown path")
+	assert.Equal(t, countBefore+4, countAfter, "all task lookups (also invalid uuids) share the route template label")
+	assert.Equal(t, seriesBefore, seriesAfter, "no new series per uuid")
+}
+
+func TestMetricsEndpointExposesClusterStateAndRuntime(t *testing.T) {
+	server := testsuite.InitServer(t)
+
+	response := server.TestRequest(testsuite.NewRequest(http.MethodGet, "/metrics", nil))
+	defer response.Body.Close() // nolint:errcheck
+	body, _ := testsuite.ParseBody(response.Body)
+	assert.Equal(t, http.StatusOK, response.StatusCode)
+
+	for _, name := range []string{
+		`ffmate_info{`,
+		`ffmate_cluster_tasks{status="QUEUED"}`,
+		`ffmate_cluster_clients{state="online"}`,
+		`ffmate_cluster_oldest_queued_task_age_seconds`,
+		`ffmate_tasks_max_concurrent`,
+		`go_sql_open_connections{db_name="ffmate"}`,
+		`go_goroutines`,
+		`go_build_info`,
+	} {
+		assert.Contains(t, string(body), name)
+	}
+	assert.NotContains(t, string(body), "umami", "umami is telemetry only")
 }

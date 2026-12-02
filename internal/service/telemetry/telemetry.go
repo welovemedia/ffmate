@@ -3,14 +3,10 @@ package telemetry
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"runtime"
-	"strings"
 	"time"
 
-	"github.com/prometheus/client_golang/prometheus"
-	promDto "github.com/prometheus/client_model/go"
 	"github.com/welovemedia/ffmate/v2/internal/cfg"
 	"github.com/welovemedia/ffmate/v2/internal/database/repository"
 	"github.com/welovemedia/ffmate/v2/internal/debug"
@@ -136,37 +132,7 @@ func (s *Service) collectStats() map[string]any {
 }
 
 func (s *Service) getMetrics() map[string]float64 {
-	var metricMap = make(map[string]float64)
-	for name, gauge := range metrics.Gauges() {
-		g := &promDto.Metric{}
-		_ = gauge.Write(g)
-		metricMap[name] = g.Gauge.GetValue()
-	}
-	for name, gaugeVec := range metrics.GaugesVec() {
-		metricChan := make(chan prometheus.Metric, 1)
-
-		go func() {
-			gaugeVec.Collect(metricChan)
-			close(metricChan)
-		}()
-
-		for metric := range metricChan {
-			promMetric := &promDto.Metric{}
-			if err := metric.Write(promMetric); err != nil {
-				fmt.Printf("Error writing metric: %v\n", err)
-				continue
-			}
-
-			labelValues := make([]string, len(promMetric.Label))
-			for i, label := range promMetric.Label {
-				labelValues[i] = fmt.Sprintf("%s=%s", *label.Name, *label.Value)
-			}
-
-			labeledName := fmt.Sprintf("%s{%s}", name, strings.Join(labelValues, ","))
-			metricMap[labeledName] = promMetric.Gauge.GetValue()
-		}
-	}
-	return metricMap
+	return metrics.TelemetrySnapshot()
 }
 
 func (s *Service) Name() string {

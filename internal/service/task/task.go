@@ -100,7 +100,10 @@ func (s *Service) cleanupProcessor() {
 // (webhooks, websocket, batch.finished and retries)
 func (s *Service) notifyCleanedUp(tasks []model.Task) {
 	for i := range tasks {
-		metrics.Gauge("task.updated").Inc()
+		metrics.TasksUpdated.Inc()
+		metrics.TasksFinished.WithLabelValues(metrics.ResultError).Inc()
+		metrics.TasksFailed.WithLabelValues(metrics.StageInterrupted).Inc()
+		observeTaskDuration(&tasks[i], metrics.ResultError)
 		s.notifyUpdated(&tasks[i])
 	}
 }
@@ -140,7 +143,7 @@ func (s *Service) notifyUpdated(task *model.Task) {
 		case dto.DoneSuccessful, dto.DoneError, dto.DoneCanceled:
 			c, _ := s.repository.CountUnfinishedByBatch(task.Batch)
 			if c == 0 {
-				metrics.Gauge("batch.finished").Inc()
+				metrics.BatchesFinished.Inc()
 				s.webhookService.Fire(dto.BatchFinished, task.ToDTO())
 			}
 		}
@@ -168,7 +171,8 @@ func (s *Service) notifyUpdated(task *model.Task) {
 					debug.Task.Error("failed to retry task (uuid: %s)", t.UUID)
 					return
 				}
-				metrics.Gauge("task.updated").Inc()
+				metrics.TasksUpdated.Inc()
+				metrics.TasksRetried.Inc()
 				debug.Task.Debug("retried task %d/%d (uuid: %s): %v", t.Retried, t.Retries, uuid, err)
 			}
 		}()
@@ -179,30 +183,38 @@ func (s *Service) mustRetryTask(task *model.Task) bool {
 	return task.Status == dto.DoneError && task.Retries > 0 && task.Retried < task.Retries
 }
 
+// Cancel cancels a task that has not reached a final state yet. Finished tasks are left untouched.
+// The status check is part of the UPDATE statement, so a concurrent final write (success / failure,
+// also from another cluster instance) is never overwritten and each task is counted as finished once.
 func (s *Service) Cancel(uuid string) (*model.Task, error) {
-	w, err := s.repository.First(uuid)
+	t, err := s.repository.UpdateFields(uuid, map[string]any{
+		"status":            dto.DoneCanceled,
+		"remaining":         -1,
+		"progress":          100,
+		"finished_at":       time.Now().UnixMilli(),
+		"client_identifier": cfg.GetString("ffmate.identifier"),
+	}, dto.DoneSuccessful, dto.DoneError, dto.DoneCanceled)
 	if err != nil {
 		return nil, err
 	}
 
-	if w == nil {
-		return nil, errors.New("task for given uuid not found")
+	if t == nil {
+		// already final (finished in the meantime or canceled before) or deleted: nothing is announced
+		current, err := s.repository.First(uuid)
+		if err != nil {
+			return nil, err
+		}
+		if current == nil {
+			return nil, errors.New("task for given uuid not found")
+		}
+		return current, nil
 	}
 
-	// canceling twice must not announce the cancelation again
-	if w.Status == dto.DoneCanceled {
-		return w, nil
-	}
-
-	w.Status = dto.DoneCanceled
-	w.Remaining = -1
-	w.Progress = 100
-	w.FinishedAt = time.Now().UnixMilli()
-
-	metrics.Gauge("task.canceled").Inc()
+	metrics.TasksCanceled.Inc()
+	metrics.TasksFinished.WithLabelValues(metrics.ResultCanceled).Inc()
 	debug.Log.Info("canceled task (uuid: %s)", uuid)
 
-	t, err := s.Update(w)
+	s.notifyUpdated(t)
 
 	// stop the execution right away if the task is being processed by this instance
 	// (other instances stop it on their next progress update, which no longer overwrites the cancelation)
@@ -212,7 +224,7 @@ func (s *Service) Cancel(uuid string) (*model.Task, error) {
 		}
 	}
 
-	return t, err
+	return t, nil
 }
 
 func (s *Service) Restart(uuid string) (*model.Task, error) {
@@ -232,7 +244,7 @@ func (s *Service) Restart(uuid string) (*model.Task, error) {
 	w.Retried = 0
 	w.Error = ""
 
-	metrics.Gauge("task.restarted").Inc()
+	metrics.TasksRestarted.Inc()
 	debug.Log.Info("restarted task (uuid: %s)", uuid)
 
 	return s.Update(w)
@@ -383,7 +395,7 @@ func (s *Service) Add(newTask *dto.NewTask, source dto.TaskSource, batch string)
 	w, err := s.repository.Add(task)
 	debug.Task.Info("created task (uuid: %s)", w.UUID)
 
-	metrics.Gauge("task.created").Inc()
+	metrics.TasksCreated.Inc()
 	s.webhookService.Fire(dto.TaskCreated, w.ToDTO())
 	s.webhookService.FireDirect(w.Webhooks, dto.TaskCreated, w.ToDTO())
 	s.websocketService.Broadcast(websocket.TaskCreated, w.ToDTO())
@@ -411,7 +423,7 @@ func (s *Service) AddBatch(newBatch *dto.NewBatch) (*dto.Batch, error) {
 		taskDTOs = append(taskDTOs, task.ToDTO())
 	}
 
-	metrics.Gauge("batch.created").Inc()
+	metrics.BatchesCreated.Inc()
 	s.webhookService.Fire(dto.BatchCreated, taskDTOs)
 
 	batch := &dto.Batch{
@@ -457,7 +469,7 @@ func (s *Service) Delete(uuid string) error {
 
 	debug.Log.Info("deleted task (uuid: %s)", uuid)
 
-	metrics.Gauge("task.deleted").Inc()
+	metrics.TasksDeleted.Inc()
 	s.webhookService.Fire(dto.TaskDeleted, w.ToDTO())
 	s.webhookService.FireDirect(w.Webhooks, dto.TaskDeleted, w.ToDTO())
 	s.websocketService.Broadcast(websocket.TaskDeleted, w.ToDTO())
@@ -555,21 +567,26 @@ func (s *Service) processNewTask(task *model.Task) {
 
 	ctx, cancel := context.WithCancelCause(context.Background())
 	taskQueue.Store(task.UUID, taskContext{ctx, cancel})
-	defer taskQueue.Delete(task.UUID)
+	metrics.TasksRunning.Inc()
+	defer func() {
+		taskQueue.Delete(task.UUID)
+		metrics.TasksRunning.Dec()
+	}()
 
 	task.StartedAt = time.Now().UnixMilli()
+	observeQueueWait(task)
 
 	s.resolveTaskFiles(task)
 
 	if err := s.runPreProcessing(task); err != nil {
-		s.failTask(task, err)
+		s.failTask(task, metrics.StagePreProcessing, err)
 		return
 	}
 
 	s.prepareTaskFiles(task)
 
 	if err := s.createOutputDirectory(task); err != nil {
-		s.failTask(task, err)
+		s.failTask(task, metrics.StageSetup, err)
 		return
 	}
 
@@ -578,15 +595,35 @@ func (s *Service) processNewTask(task *model.Task) {
 	}
 
 	if err := s.runPostProcessing(task); err != nil {
-		s.failTask(task, err)
+		s.failTask(task, metrics.StagePostProcessing, err)
 		return
 	}
 
 	s.finalizeTask(task)
 }
 
+// observeQueueWait records how long the task waited since it has been (re-)queued.
+// UpdatedAt is the time of the last write while the task was queued (creation, retry or restart).
+func observeQueueWait(task *model.Task) {
+	queuedAt := task.UpdatedAt
+	if queuedAt == 0 {
+		queuedAt = task.CreatedAt
+	}
+	if queuedAt > 0 && task.StartedAt >= queuedAt {
+		metrics.TaskQueueWait.Observe(float64(task.StartedAt-queuedAt) / 1000)
+	}
+}
+
+// observeTaskDuration records the processing time of a task that reached a final state on this instance
+func observeTaskDuration(task *model.Task, result string) {
+	if task.StartedAt > 0 && task.FinishedAt >= task.StartedAt {
+		metrics.TaskDuration.WithLabelValues(result).Observe(float64(task.FinishedAt-task.StartedAt) / 1000)
+	}
+}
+
 // updateRunningTask checks if a given task has status 'canceled' in the database before updating it.
 // if task is already canceled, the related context is being canceled to stop the actual execution process (ffmpeg)
+// and (nil, nil) is returned, as nothing has been written
 func (s *Service) updateRunningTask(task *model.Task) (*model.Task, error) {
 	ctxVal, ok := taskQueue.Load(task.UUID)
 	if !ok {
@@ -604,7 +641,7 @@ func (s *Service) updateRunningTask(task *model.Task) (*model.Task, error) {
 		if tc, ok2 := ctxVal.(taskContext); ok2 {
 			debug.Task.Debug("denied updating an already canceled or deleted task during processing, canceling context.. (uuid: %s)", task.UUID)
 			tc.cancel(errors.New("task has been canceled"))
-			return task, nil
+			return nil, nil
 		}
 		return task, fmt.Errorf("taskQueue context for uuid %s is not of type taskContext", task.UUID)
 	}
@@ -617,7 +654,9 @@ func (s *Service) cancelTask(task *model.Task) {
 	task.FinishedAt = time.Now().UnixMilli()
 	task.Progress = 100
 	task.Status = dto.DoneCanceled
-	if err := s.finishTask(task, map[string]any{
+	// the canceled result is counted by Cancel(), which stores the final state
+	observeTaskDuration(task, metrics.ResultCanceled)
+	if _, err := s.finishTask(task, map[string]any{
 		"finished_at": task.FinishedAt,
 		"progress":    task.Progress,
 		"remaining":   task.Remaining,
@@ -628,19 +667,29 @@ func (s *Service) cancelTask(task *model.Task) {
 	debug.Task.Info("task canceled (uuid: %s)", task.UUID)
 }
 
-func (s *Service) failTask(task *model.Task, err error) {
+// failTask stores the failure of a task; stage is the processing stage it failed in (metrics.Stage*)
+func (s *Service) failTask(task *model.Task, stage string, err error) {
 	task.FinishedAt = time.Now().UnixMilli()
 	task.Progress = 100
 	task.Status = dto.DoneError
 	task.Error = err.Error()
-	if err := s.finishTask(task, map[string]any{
+	applied, err := s.finishTask(task, map[string]any{
 		"finished_at": task.FinishedAt,
 		"progress":    task.Progress,
 		"remaining":   task.Remaining,
 		"status":      task.Status,
 		"error":       task.Error,
-	}); err != nil {
+	})
+	if err != nil {
 		debug.Task.Error("failed to update task after fail (uuid: %s): %v", task.UUID, err)
+	}
+	if applied {
+		metrics.TasksFinished.WithLabelValues(metrics.ResultError).Inc()
+		metrics.TasksFailed.WithLabelValues(stage).Inc()
+		observeTaskDuration(task, metrics.ResultError)
+	} else if err == nil {
+		// canceled or deleted in the meantime
+		observeTaskDuration(task, metrics.ResultCanceled)
 	}
 	debug.Task.Warn("task failed (uuid: %s)", task.UUID)
 }
@@ -649,19 +698,20 @@ func (s *Service) failTask(task *model.Task, err error) {
 // Nothing is written and no events are fired if the task has been deleted (it is never re-inserted)
 // or already canceled: Cancel() has stored and announced the final state already, so a second
 // task.updated / batch.finished must not be sent and the canceled state must not be overwritten.
-func (s *Service) finishTask(task *model.Task, fields map[string]any) error {
+// It reports whether the final state has been written.
+func (s *Service) finishTask(task *model.Task, fields map[string]any) (bool, error) {
 	task.ClientIdentifier = cfg.GetString("ffmate.identifier")
 	fields["client_identifier"] = task.ClientIdentifier
 	t, err := s.repository.UpdateFields(task.UUID, fields, dto.DoneCanceled)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if t == nil {
 		debug.Task.Debug("task deleted or already canceled, skipping final update (uuid: %s)", task.UUID)
-		return nil
+		return false, nil
 	}
 	s.notifyUpdated(t)
-	return nil
+	return true, nil
 }
 
 func (s *Service) taskQueueLength() int {

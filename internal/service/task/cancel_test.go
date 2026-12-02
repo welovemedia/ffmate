@@ -1,6 +1,7 @@
 package task
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -10,17 +11,31 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
+	promtest "github.com/prometheus/client_golang/prometheus/testutil"
+	promDto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/welovemedia/ffmate/v2/internal/cfg"
 	"github.com/welovemedia/ffmate/v2/internal/database/model"
 	"github.com/welovemedia/ffmate/v2/internal/dto"
+	"github.com/welovemedia/ffmate/v2/internal/metrics"
 )
+
+// metricDelta returns a function reporting how much the given counter changed since this call
+func metricDelta(c prometheus.Collector) func() float64 {
+	before := promtest.ToFloat64(c)
+	return func() float64 { return promtest.ToFloat64(c) - before }
+}
 
 func TestCancelRunningTaskNotifiesOnce(t *testing.T) {
 	svc, taskRepo, _, rec := newServiceWithWebhooks(t, dto.TaskUpdated, dto.BatchFinished)
 
 	task, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: dto.Running, Batch: uuid.NewString()})
 	assert.NoError(t, err)
+
+	canceled := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultCanceled))
+	failed := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultError))
+	failedFFmpeg := metricDelta(metrics.TasksFailed.WithLabelValues(metrics.StageFFmpeg))
 
 	// API cancel
 	_, err = svc.Cancel(task.UUID)
@@ -30,7 +45,7 @@ func TestCancelRunningTaskNotifiesOnce(t *testing.T) {
 	running := *task
 	svc.cancelTask(&running)
 	// a pre/post-processing script failing after the cancelation must not overwrite it either
-	svc.failTask(&running, errors.New("script failed"))
+	svc.failTask(&running, metrics.StageFFmpeg, errors.New("script failed"))
 	// canceling again is a no-op
 	_, err = svc.Cancel(task.UUID)
 	assert.NoError(t, err)
@@ -49,6 +64,10 @@ func TestCancelRunningTaskNotifiesOnce(t *testing.T) {
 	stored, _ := taskRepo.First(task.UUID)
 	assert.Equal(t, dto.DoneCanceled, stored.Status, "the canceled state must not be overwritten")
 	assert.Empty(t, stored.Error)
+
+	assert.InDelta(t, 1, canceled(), 0, "a cancelation is counted once")
+	assert.InDelta(t, 0, failed(), 0, "a failure after the cancelation is not counted")
+	assert.InDelta(t, 0, failedFFmpeg(), 0, "a failure after the cancelation is not counted")
 }
 
 func TestFailTaskStillNotifiesWhenNotCanceled(t *testing.T) {
@@ -56,7 +75,11 @@ func TestFailTaskStillNotifiesWhenNotCanceled(t *testing.T) {
 
 	task, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: dto.Running})
 	assert.NoError(t, err)
-	svc.failTask(task, errors.New("boom"))
+	failed := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultError))
+	failedFFmpeg := metricDelta(metrics.TasksFailed.WithLabelValues(metrics.StageFFmpeg))
+	svc.failTask(task, metrics.StageFFmpeg, errors.New("boom"))
+	assert.InDelta(t, 1, failed(), 0)
+	assert.InDelta(t, 1, failedFFmpeg(), 0)
 
 	assert.Eventually(t, func() bool { return rec.count(dto.TaskUpdated, task.UUID) == 1 }, 5*time.Second, 50*time.Millisecond)
 	stored, _ := taskRepo.First(task.UUID)
@@ -143,4 +166,86 @@ func TestCancelStopsParallelRunningTasks(t *testing.T) {
 		stored, _ := taskRepo.First(task.UUID)
 		assert.Equal(t, dto.DoneCanceled, stored.Status, "task %s must stay canceled", task.UUID)
 	}
+}
+
+// a task finalized after the cancel request read it (stale read) must keep its result and be counted once
+func TestCancelDoesNotOverwriteFinishedTask(t *testing.T) {
+	svc, taskRepo, _, rec := newServiceWithWebhooks(t, dto.TaskUpdated)
+
+	for _, status := range []dto.TaskStatus{dto.DoneSuccessful, dto.DoneError} {
+		task, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: status})
+		assert.NoError(t, err)
+
+		canceled := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultCanceled))
+		canceledTotal := metricDelta(metrics.TasksCanceled)
+
+		got, err := svc.Cancel(task.UUID)
+		assert.NoError(t, err)
+		assert.Equal(t, status, got.Status, "the returned task shows the stored final state")
+
+		stored, _ := taskRepo.First(task.UUID)
+		assert.Equal(t, status, stored.Status, "a final state must not be overwritten by a cancel")
+		assert.InDelta(t, 0, canceled(), 0)
+		assert.InDelta(t, 0, canceledTotal(), 0)
+
+		time.Sleep(300 * time.Millisecond)
+		assert.Equal(t, 0, rec.count(dto.TaskUpdated, task.UUID), "nothing is announced")
+	}
+}
+
+// a cancel stored before the processing instance finalizes the task wins, success is not counted
+func TestFinalizeAfterCancelCountsCanceledOnly(t *testing.T) {
+	svc, taskRepo, _, _ := newServiceWithWebhooks(t)
+
+	task, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: dto.Running, StartedAt: time.Now().UnixMilli()})
+	assert.NoError(t, err)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	taskQueue.Store(task.UUID, taskContext{ctx, cancel})
+	defer taskQueue.Delete(task.UUID)
+
+	success := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultSuccess))
+	canceled := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultCanceled))
+
+	_, err = svc.Cancel(task.UUID)
+	assert.NoError(t, err)
+	running := *task
+	svc.finalizeTask(&running)
+
+	stored, _ := taskRepo.First(task.UUID)
+	assert.Equal(t, dto.DoneCanceled, stored.Status)
+	assert.InDelta(t, 1, canceled(), 0)
+	assert.InDelta(t, 0, success(), 0)
+}
+
+func TestCancelUnknownTask(t *testing.T) {
+	svc, _, _, _ := newServiceWithWebhooks(t)
+	_, err := svc.Cancel(uuid.NewString())
+	assert.Error(t, err)
+}
+
+// histogramCount returns the number of observations of one histogram series
+func histogramCount(t *testing.T, vec *prometheus.HistogramVec, labels ...string) uint64 {
+	m := &promDto.Metric{}
+	assert.NoError(t, vec.WithLabelValues(labels...).(prometheus.Metric).Write(m))
+	return m.GetHistogram().GetSampleCount()
+}
+
+func TestCleanupObservesInterruptedDuration(t *testing.T) {
+	svc, taskRepo, _, _ := newServiceWithWebhooks(t)
+
+	identifier := uuid.NewString()
+	started := time.Now().Add(-90 * time.Second).UnixMilli()
+	_, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: dto.Running, StartedAt: started, ClientIdentifier: identifier})
+	assert.NoError(t, err)
+
+	tasks, err := taskRepo.FailRunningTasksForStartingClient(identifier)
+	assert.NoError(t, err)
+	assert.Len(t, tasks, 1)
+
+	before := histogramCount(t, metrics.TaskDuration, metrics.ResultError)
+	interrupted := metricDelta(metrics.TasksFailed.WithLabelValues(metrics.StageInterrupted))
+	svc.notifyCleanedUp(tasks)
+
+	assert.Equal(t, before+1, histogramCount(t, metrics.TaskDuration, metrics.ResultError))
+	assert.InDelta(t, 1, interrupted(), 0)
 }

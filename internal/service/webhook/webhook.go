@@ -75,7 +75,7 @@ func (s *Service) Add(newWebhook *dto.NewWebhook) (*model.Webhook, error) {
 	w, err := s.repository.Add(&model.Webhook{UUID: uuid.NewString(), Event: newWebhook.Event, URL: newWebhook.URL})
 	debug.Log.Info("created webhook (uuid: %s)", w.UUID)
 
-	metrics.Gauge("webhook.created").Inc()
+	metrics.WebhooksCreated.Inc()
 	s.Fire(dto.WebhookCreated, w.ToDTO())
 	s.websocketService.Broadcast(websocket.WebhookCreated, w.ToDTO())
 
@@ -103,7 +103,7 @@ func (s *Service) Update(uuid string, newWebhook *dto.NewWebhook) (*model.Webhoo
 
 	debug.Log.Info("updated webhook (uuid: %s)", w.UUID)
 
-	metrics.Gauge("webhook.updated").Inc()
+	metrics.WebhooksUpdated.Inc()
 	s.Fire(dto.WebhookUpdated, w.ToDTO())
 	s.websocketService.Broadcast(websocket.WebhookUpdated, w.ToDTO())
 
@@ -128,7 +128,7 @@ func (s *Service) Delete(uuid string) error {
 
 	debug.Log.Info("deleted webhook (uuid: %s)", uuid)
 
-	metrics.Gauge("webhook.deleted").Inc()
+	metrics.WebhooksDeleted.Inc()
 	s.Fire(dto.WebhookDeleted, w.ToDTO())
 	s.websocketService.Broadcast(websocket.WebhookDeleted, w.ToDTO())
 
@@ -138,8 +138,8 @@ func (s *Service) Delete(uuid string) error {
 func (s *Service) Fire(event dto.WebhookEvent, data any) {
 	webhooks, _ := s.repository.ListAllByEvent(event)
 	for _, webhook := range *webhooks {
+		metrics.WebhooksFired.WithLabelValues(metrics.WebhookGlobal).Inc()
 		go s.fireWebhook(&webhook, data, s.handleWebhookExecution)
-		metrics.Gauge("webhook.executed").Inc()
 	}
 }
 
@@ -147,8 +147,8 @@ func (s *Service) Fire(event dto.WebhookEvent, data any) {
 func (s *Service) FireInRoutine(event dto.WebhookEvent, data any) {
 	webhooks, _ := s.repository.ListAllByEvent(event)
 	for _, webhook := range *webhooks {
+		metrics.WebhooksFired.WithLabelValues(metrics.WebhookGlobal).Inc()
 		s.fireWebhook(&webhook, data, s.handleWebhookExecution)
-		metrics.Gauge("webhook.executed").Inc()
 	}
 }
 
@@ -158,8 +158,8 @@ func (s *Service) FireDirect(webhooks *dto.DirectWebhooks, event dto.WebhookEven
 	}
 	for _, webhook := range *webhooks {
 		if webhook.Event == event {
+			metrics.WebhooksFired.WithLabelValues(metrics.WebhookDirect).Inc()
 			go s.fireWebhook(&model.Webhook{UUID: uuid.NewString(), Event: webhook.Event, URL: webhook.URL}, data, s.handleWebhookExecution)
-			metrics.Gauge("webhook.executed.direct").Inc()
 		}
 	}
 }
@@ -244,12 +244,14 @@ func (s *Service) fireWebhook(webhook *model.Webhook, data any, callback func(ev
 	})
 	if err != nil {
 		debug.Log.Error("failed to fire webhook due to marshaling for event '%s' (uuid: %s): %v", webhook.Event, webhook.UUID, err)
+		metrics.WebhookDeliveries.WithLabelValues(string(webhook.Event), "failed").Inc()
 		return
 	}
 
 	req, err := http.NewRequest("POST", webhook.URL, bytes.NewBuffer(b))
 	if err != nil {
 		debug.Log.Error("failed to create http request for webhook (uuid: %s): %v", webhook.UUID, err)
+		metrics.WebhookDeliveries.WithLabelValues(string(webhook.Event), "failed").Inc()
 		return
 	}
 	req.Header.Add("Content-Type", "application/json")
@@ -263,7 +265,14 @@ func (s *Service) fireWebhook(webhook *model.Webhook, data any, callback func(ev
 
 		// reset the body as it has been consumed by a previous try
 		req.Body = io.NopCloser(bytes.NewBuffer(b))
+		attemptStart := time.Now()
 		resp, err := webhookClient.Do(req)
+		metrics.WebhookAttemptTime.Observe(time.Since(attemptStart).Seconds())
+		if err != nil {
+			metrics.WebhookAttempts.WithLabelValues("error").Inc()
+		} else {
+			metrics.WebhookAttempts.WithLabelValues(metrics.StatusClass(resp.StatusCode)).Inc()
+		}
 		if err == nil {
 			// record every received response (also non-2xx) as webhook execution
 			req.Body = io.NopCloser(bytes.NewBuffer(b))
@@ -272,6 +281,7 @@ func (s *Service) fireWebhook(webhook *model.Webhook, data any, callback func(ev
 
 			if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 				debug.Webhook.Debug("fired webhook for event '%s' (uuid: %s)", webhook.Event, webhook.UUID)
+				metrics.WebhookDeliveries.WithLabelValues(string(webhook.Event), metrics.ResultSuccess).Inc()
 				return
 			}
 			err = fmt.Errorf("unexpected status code %d", resp.StatusCode)
@@ -280,6 +290,7 @@ func (s *Service) fireWebhook(webhook *model.Webhook, data any, callback func(ev
 		debug.Webhook.Warn("webhook delivery for event '%s' failed (uuid: %s, try %d/%d): %v", webhook.Event, webhook.UUID, try+1, tries, err)
 	}
 
+	metrics.WebhookDeliveries.WithLabelValues(string(webhook.Event), "failed").Inc()
 	debug.Log.Error("failed to fire webhook for event '%s' (uuid: %s) after %d tries", webhook.Event, webhook.UUID, tries)
 }
 
