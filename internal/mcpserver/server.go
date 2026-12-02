@@ -43,14 +43,30 @@ func New(opts Options) (*mcp.Server, error) {
 		return nil, err
 	}
 
-	server := mcp.NewServer(
-		&mcp.Implementation{Name: "ffmate", Title: "ffmate", Version: opts.Version},
-		&mcp.ServerOptions{Instructions: fmt.Sprintf(instructions, opts.Server, spec.Description)},
-	)
+	tasks, err := newTasks(spec, client)
+	if err != nil {
+		return nil, err
+	}
+
+	serverOpts := &mcp.ServerOptions{Instructions: fmt.Sprintf(instructions, opts.Server, spec.Description)}
+	if tasks != nil {
+		// tools are added by the sdk, the (deprecated) logging capability of its defaults is not used by this server
+		serverOpts.Capabilities = &mcp.ServerCapabilities{
+			Extensions: map[string]any{tasksExtension: map[string]any{}},
+		}
+	}
+	server := mcp.NewServer(&mcp.Implementation{Name: "ffmate", Title: "ffmate", Version: opts.Version}, serverOpts)
 
 	for i := range spec.Operations {
 		op := &spec.Operations[i]
 		server.AddTool(newTool(op), newHandler(op, client))
+	}
+
+	if tasks != nil {
+		if err := tasks.register(server); err != nil {
+			return nil, err
+		}
+		debug.MCP.Debug("enabled the tasks extension for %d tools", len(tasks.operations))
 	}
 
 	debug.MCP.Debug("registered %d tools for ffmate instance %s", len(spec.Operations), opts.Server)

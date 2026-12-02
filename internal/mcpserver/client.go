@@ -46,12 +46,33 @@ func NewClient(server string, basePath string, credentials string) (*Client, err
 	}, nil
 }
 
-// Call executes the operation with the given tool arguments and converts the response into a tool result.
-// Failures (invalid arguments, unreachable instance, non-2xx responses) are reported as tool errors, so the model can see them.
-func (c *Client) Call(ctx context.Context, op *Operation, args map[string]any, incoming http.Header) *mcp.CallToolResult {
+// Response is the answer of the ffmate instance
+type Response struct {
+	Header     http.Header
+	Body       []byte
+	StatusCode int
+}
+
+// OK reports whether ffmate answered with a non-error status
+func (r *Response) OK() bool {
+	return r.StatusCode < http.StatusBadRequest
+}
+
+// Error describes a non-2xx response
+func (r *Response) Error() string {
+	text := strings.TrimSpace(string(r.Body))
+	if text == "" {
+		text = http.StatusText(r.StatusCode)
+	}
+	return fmt.Sprintf("ffmate responded with status %d: %s", r.StatusCode, text)
+}
+
+// Do executes the operation with the given arguments against the ffmate instance.
+// An error is only returned if no response has been received, non-2xx responses must be checked with [Response.OK].
+func (c *Client) Do(ctx context.Context, op *Operation, args map[string]any, incoming http.Header) (*Response, error) {
 	req, err := c.newRequest(ctx, op, args)
 	if err != nil {
-		return toolError(err.Error())
+		return nil, err
 	}
 
 	if !forwardHeaders(req, incoming) {
@@ -60,22 +81,29 @@ func (c *Client) Call(ctx context.Context, op *Operation, args map[string]any, i
 
 	res, err := c.http.Do(req)
 	if err != nil {
-		return toolError(fmt.Sprintf("failed to reach ffmate: %v", err))
+		return nil, fmt.Errorf("failed to reach ffmate: %w", err)
 	}
 	defer res.Body.Close() // nolint:errcheck
 
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseSize))
 	if err != nil {
-		return toolError(fmt.Sprintf("failed to read ffmate response: %v", err))
+		return nil, fmt.Errorf("failed to read ffmate response: %w", err)
+	}
+	return &Response{StatusCode: res.StatusCode, Header: res.Header, Body: body}, nil
+}
+
+// Call executes the operation with the given tool arguments and converts the response into a tool result.
+// Failures (invalid arguments, unreachable instance, non-2xx responses) are reported as tool errors, so the model can see them.
+func (c *Client) Call(ctx context.Context, op *Operation, args map[string]any, incoming http.Header) *mcp.CallToolResult {
+	res, err := c.Do(ctx, op, args, incoming)
+	if err != nil {
+		return toolError(err.Error())
+	}
+	if !res.OK() {
+		return toolError(res.Error())
 	}
 
-	text := strings.TrimSpace(string(body))
-	if res.StatusCode >= http.StatusBadRequest {
-		if text == "" {
-			text = http.StatusText(res.StatusCode)
-		}
-		return toolError(fmt.Sprintf("ffmate responded with status %d: %s", res.StatusCode, text))
-	}
+	text := strings.TrimSpace(string(res.Body))
 	if text == "" {
 		text = fmt.Sprintf("success (status %d)", res.StatusCode)
 	}
