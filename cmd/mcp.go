@@ -99,7 +99,12 @@ func mcpHTTP(cmd *cobra.Command, _ []string) error {
 	port, _ := cmd.Flags().GetUint("port")
 
 	mux := http.NewServeMux()
-	mux.Handle(mcpHTTPPath, mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, nil))
+	// the mcp server keeps no state (credentials are taken from every request, tasks live in ffmate), so the transport
+	// can be stateless as well: no sessions to keep in memory, and required by the sdk for protocol 2026-07-28
+	mux.Handle(mcpHTTPPath, mcp.NewStreamableHTTPHandler(
+		func(*http.Request) *mcp.Server { return server },
+		&mcp.StreamableHTTPOptions{Stateless: true},
+	))
 
 	httpServer := &http.Server{
 		Addr:              net.JoinHostPort(host, strconv.FormatUint(uint64(port), 10)),

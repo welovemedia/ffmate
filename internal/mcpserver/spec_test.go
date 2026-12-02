@@ -46,6 +46,9 @@ func TestLoadEmbeddedSpec(t *testing.T) {
 
 	createTask := findOperation(t, spec, "createTask")
 	assert.True(t, createTask.HasBody)
+	assert.Equal(t, TaskKindTask, createTask.TaskKind)
+	assert.Equal(t, TaskKindBatch, findOperation(t, spec, "createBatch").TaskKind)
+	assert.Empty(t, findOperation(t, spec, "getTask").TaskKind)
 	body := createTask.InputSchema["properties"].(map[string]any)["body"].(map[string]any)
 	assert.Equal(t, "#/$defs/dto.NewTask", body["$ref"])
 	defs := createTask.InputSchema["$defs"].(map[string]any)
@@ -113,6 +116,8 @@ func TestParseSpecErrors(t *testing.T) {
 		"path param not in path":     `{"paths": {"/a": {"get": {"operationId": "x", "parameters": [{"name": "id", "in": "path"}]}}}}`,
 		"unknown definition":         `{"paths": {"/a": {"post": {"operationId": "x", "parameters": [{"name": "r", "in": "body", "schema": {"$ref": "#/definitions/Nope"}}]}}}}`,
 		"unsupported param location": `{"paths": {"/a": {"get": {"operationId": "x", "parameters": [{"name": "h", "in": "header"}]}}}}`,
+		"invalid task kind":          `{"paths": {"/a": {"post": {"operationId": "x", "x-mcp-task": "nope"}}}}`,
+		"task kind no string":        `{"paths": {"/a": {"post": {"operationId": "x", "x-mcp-task": true}}}}`,
 		"invalid json":               `{`,
 	}
 	for name, doc := range tests {

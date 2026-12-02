@@ -8,8 +8,22 @@ import (
 	"strings"
 )
 
-// ExtensionIgnore can be set on an operation (`// @x-mcp-ignore true`) to hide it from the mcp server
-const ExtensionIgnore = "x-mcp-ignore"
+const (
+	// ExtensionIgnore can be set on an operation (`// @x-mcp-ignore true`) to hide it from the mcp server
+	ExtensionIgnore = "x-mcp-ignore"
+	// ExtensionTask marks operations whose result can be tracked as mcp task: `// @x-mcp-task "task"` for operations
+	// responding with a single ffmate task, `// @x-mcp-task "batch"` for operations responding with a batch.
+	// Clients supporting the mcp tasks extension receive a task handle instead of the immediate response.
+	ExtensionTask = "x-mcp-task"
+)
+
+// TaskKind describes what an operation marked with [ExtensionTask] responds with
+type TaskKind string
+
+const (
+	TaskKindTask  TaskKind = "task"
+	TaskKindBatch TaskKind = "batch"
+)
 
 // bodyArgument is the name of the tool argument that holds the request body
 const bodyArgument = "body"
@@ -25,6 +39,8 @@ type Operation struct {
 	PathParams  []string
 	QueryParams []string
 	HasBody     bool
+	// TaskKind is set for operations whose result can be tracked as mcp task (see [ExtensionTask])
+	TaskKind TaskKind
 }
 
 // Spec is the part of the swagger (2.0) document that is needed to build the mcp tools
@@ -127,6 +143,15 @@ func buildOperation(method string, path string, op *swaggerOp, definitions map[s
 		Path:        path,
 		Summary:     op.Summary,
 		Description: op.Description,
+	}
+	if v, ok := op.Extensions[ExtensionTask]; ok {
+		kind, _ := v.(string)
+		switch TaskKind(kind) {
+		case TaskKindTask, TaskKindBatch:
+			operation.TaskKind = TaskKind(kind)
+		default:
+			return nil, fmt.Errorf("operation %q: invalid %s value %v (expected %q or %q)", op.OperationID, ExtensionTask, v, TaskKindTask, TaskKindBatch)
+		}
 	}
 
 	properties := map[string]any{}

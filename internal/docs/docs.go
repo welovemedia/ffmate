@@ -240,7 +240,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Batch"
                         }
                     }
-                }
+                },
+                "x-mcp-task": "batch"
             }
         },
         "/batches/{uuid}": {
@@ -666,7 +667,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Task"
                         }
                     }
-                }
+                },
+                "x-mcp-task": "task"
             }
         },
         "/tasks/{uuid}": {
@@ -787,7 +789,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Task"
                         }
                     }
-                }
+                },
+                "x-mcp-task": "task"
             }
         },
         "/version": {

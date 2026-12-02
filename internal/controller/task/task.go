@@ -139,6 +139,7 @@ func (c *Controller) getBatch(response *goyave.Response, request *goyave.Request
 // @Produce json
 // @Success 200 {object} dto.Task
 // @ID createTask
+// @x-mcp-task "task"
 // @Router /tasks [post]
 func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 	newTask := typeutil.MustConvert[*dto.NewTask](request.Data)
@@ -160,6 +161,7 @@ func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 // @Produce json
 // @Success 200 {object} dto.Batch
 // @ID createBatch
+// @x-mcp-task "batch"
 // @Router /batches [post]
 func (c *Controller) addBatch(response *goyave.Response, request *goyave.Request) {
 	newBatch := typeutil.MustConvert[*dto.NewBatch](request.Data)
@@ -220,6 +222,7 @@ func (c *Controller) cancel(response *goyave.Response, request *goyave.Request) 
 // @Produce json
 // @Success 200 {object} dto.Task
 // @ID restartTask
+// @x-mcp-task "task"
 // @Router /tasks/{uuid}/restart [patch]
 func (c *Controller) restart(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
