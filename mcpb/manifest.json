@@ -1,0 +1,56 @@
+{
+  "manifest_version": "0.3",
+  "name": "ffmate",
+  "display_name": "ffmate",
+  "version": "0.0.0",
+  "description": "Control a running ffmate instance: queue and monitor ffmpeg tasks, manage presets, watchfolders, webhooks and settings.",
+  "long_description": "Exposes the REST API of a running ffmate instance as MCP tools. The bundle does not transcode itself, all tool calls are forwarded to the ffmate instance configured below.",
+  "author": {
+    "name": "We love media",
+    "url": "https://ffmate.io"
+  },
+  "homepage": "https://ffmate.io",
+  "documentation": "https://docs.ffmate.io",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/welovemedia/ffmate"
+  },
+  "license": "AGPL-3.0",
+  "icon": "icon.png",
+  "keywords": ["ffmpeg", "transcoding", "video", "audio", "media"],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/ffmate",
+    "mcp_config": {
+      "command": "${__dirname}/server/ffmate",
+      "args": [
+        "mcp",
+        "stdio",
+        "--server=${user_config.server}",
+        "--basic-auth=${user_config.basic_auth}"
+      ],
+      "env": {}
+    }
+  },
+  "user_config": {
+    "server": {
+      "type": "string",
+      "title": "ffmate server",
+      "description": "URL of the ffmate instance (eg. http://localhost:3000)",
+      "default": "http://localhost:3000",
+      "required": true
+    },
+    "basic_auth": {
+      "type": "string",
+      "title": "Credentials",
+      "description": "Only needed if the ffmate instance requires authentication: either username:password (basic auth) or an api key",
+      "default": "",
+      "sensitive": true,
+      "required": false
+    }
+  },
+  "tools_generated": true,
+  "compatibility": {
+    "platforms": ["darwin", "win32", "linux"]
+  }
+}

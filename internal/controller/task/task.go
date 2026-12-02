@@ -58,6 +58,7 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Produce json
 // @Success 204
 // @Failure 412 {object} exception.HTTPError "task is being processed, cancel it first"
+// @ID deleteTask
 // @Router /tasks/{uuid} [delete]
 func (c *Controller) delete(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -82,6 +83,8 @@ func (c *Controller) delete(response *goyave.Response, request *goyave.Request) 
 // @Param perPage query int false "the amount of results of a pagination request (min 1; max: 100)"
 // @Produce json
 // @Success 200 {object} []dto.Task
+// @Param status query string false "filter tasks by status" Enums(ALL, QUEUED, RUNNING, PRE_PROCESSING, POST_PROCESSING, DONE_SUCCESSFUL, DONE_ERROR, DONE_CANCELED)
+// @ID listTasks
 // @Router /tasks [get]
 func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 	paginationWithFilter := typeutil.MustConvert[*dto.PaginationWithFilter](request.Query)
@@ -103,12 +106,15 @@ func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 	response.JSON(200, taskDTOs)
 }
 
-// @Summary Get a btach
+// @Summary Get a batch
 // @Description	Get a batch by uuid
 // @Tags tasks
 // @Param uuid path string true "the batch uuid"
 // @Produce json
 // @Success 200 {object} dto.Batch
+// @Param page query int false "the page of a pagination request (min 0)"
+// @Param perPage query int false "the amount of results of a pagination request (min 1; max: 100)"
+// @ID getBatch
 // @Router /batches/{uuid} [get]
 func (c *Controller) getBatch(response *goyave.Response, request *goyave.Request) {
 	query := typeutil.MustConvert[*dto.Pagination](request.Query)
@@ -126,12 +132,13 @@ func (c *Controller) getBatch(response *goyave.Response, request *goyave.Request
 }
 
 // @Summary Add a new task
-// @Description	Add a new tasks to the queue
+// @Description	Add a new task to the queue
 // @Tags tasks
 // @Accept json
 // @Param request body dto.NewTask true "new task"
 // @Produce json
 // @Success 200 {object} dto.Task
+// @ID createTask
 // @Router /tasks [post]
 func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 	newTask := typeutil.MustConvert[*dto.NewTask](request.Data)
@@ -149,9 +156,10 @@ func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 // @Description	Add a batch of new tasks to the queue
 // @Tags tasks
 // @Accept json
-// @Param request body []dto.NewBatch true "new batch"
+// @Param request body dto.NewBatch true "new batch"
 // @Produce json
-// @Success 200 {object} []dto.Batch
+// @Success 200 {object} dto.Batch
+// @ID createBatch
 // @Router /batches [post]
 func (c *Controller) addBatch(response *goyave.Response, request *goyave.Request) {
 	newBatch := typeutil.MustConvert[*dto.NewBatch](request.Data)
@@ -171,6 +179,7 @@ func (c *Controller) addBatch(response *goyave.Response, request *goyave.Request
 // @Param uuid path string true "the tasks uuid"
 // @Produce json
 // @Success 200 {object} dto.Task
+// @ID getTask
 // @Router /tasks/{uuid} [get]
 func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -190,6 +199,7 @@ func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 // @Param uuid path string true "the tasks uuid"
 // @Produce json
 // @Success 200 {object} dto.Task
+// @ID cancelTask
 // @Router /tasks/{uuid}/cancel [patch]
 func (c *Controller) cancel(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -209,6 +219,7 @@ func (c *Controller) cancel(response *goyave.Response, request *goyave.Request) 
 // @Param uuid path string true "the tasks uuid"
 // @Produce json
 // @Success 200 {object} dto.Task
+// @ID restartTask
 // @Router /tasks/{uuid}/restart [patch]
 func (c *Controller) restart(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]

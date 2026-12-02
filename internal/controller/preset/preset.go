@@ -47,6 +47,7 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Param uuid path string true "the presets uuid"
 // @Produce json
 // @Success 204
+// @ID deletePreset
 // @Router /presets/{uuid} [delete]
 func (c *Controller) delete(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -65,6 +66,9 @@ func (c *Controller) delete(response *goyave.Response, request *goyave.Request) 
 // @Tags presets
 // @Produce json
 // @Success 200 {object} []dto.Preset
+// @Param page query int false "the page of a pagination request (min 0)"
+// @Param perPage query int false "the amount of results of a pagination request (min 1; max: 100)"
+// @ID listPresets
 // @Router /presets [get]
 func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 	query := typeutil.MustConvert[*dto.Pagination](request.Query)
@@ -93,6 +97,7 @@ func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 // @Param request body dto.NewPreset true "new preset"
 // @Produce json
 // @Success 200 {object} dto.Preset
+// @ID createPreset
 // @Router /presets [post]
 func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 	newPreset := typeutil.MustConvert[*dto.NewPreset](request.Data)
@@ -107,10 +112,12 @@ func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 }
 
 // @Summary Get a preset
-// @Description	Get a preset
+// @Description	Get a single preset by its uuid
 // @Tags presets
 // @Produce json
 // @Success 200 {object} dto.Preset
+// @Param uuid path string true "the presets uuid"
+// @ID getPreset
 // @Router /presets/{uuid} [get]
 func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -131,6 +138,8 @@ func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 // @Param request body dto.NewPreset true "new preset"
 // @Produce json
 // @Success 200 {object} dto.Preset
+// @Param uuid path string true "the presets uuid"
+// @ID updatePreset
 // @Router /presets/{uuid} [put]
 func (c *Controller) update(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
