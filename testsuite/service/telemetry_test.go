@@ -23,11 +23,19 @@ func TestTelemetry(t *testing.T) {
 		assert.Equal(t, "test-1.0.0", payload["appVersion"], "RECV Telemetry")
 		assert.True(t, payload["isShuttingDown"].(bool), "RECV Telemetry")
 		assert.True(t, payload["isStartUp"].(bool), "RECV Telemetry")
+		m, _ := payload["metrics"].(map[string]any)
+		assert.Contains(t, m, "task.created", "legacy scalar keys are sent")
+		assert.Contains(t, m, "webhook.executed.direct", "legacy scalar keys are sent")
+		assert.Contains(t, m, "rest.api{method=GET,path=/api/v1/tasks}", "legacy rest.api shape is kept")
 		w.WriteHeader(http.StatusNoContent)
 
 		close(done)
 	}))
 	defer webhookServer.Close()
+
+	// feeds the legacy "rest.api" series
+	r := server.TestRequest(testsuite.NewRequest(http.MethodGet, "/api/v1/tasks", nil))
+	_ = r.Body.Close()
 
 	cfg.Set("ffmate.telemetry.send", true)
 	cfg.Set("ffmate.telemetry.url", webhookServer.URL)

@@ -1,119 +1,247 @@
+// Package metrics holds all Prometheus metrics exposed on /metrics.
+//
+// Conventions:
+//   - events that only ever go up are Counters (suffix _total)
+//   - values that go up and down are Gauges
+//   - durations / ratios are Histograms
+//   - label values are always bounded (route templates, enums, exit codes), never ids, urls or paths
 package metrics
 
-import "github.com/prometheus/client_golang/prometheus"
+import (
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
+)
 
-var namespace = "ffmate"
+const namespace = "ffmate"
 
-var gauges = map[string]prometheus.Gauge{
-	"batch.created":  prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "batch_created", Help: "Number of created batches"}),
-	"batch.finished": prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "batch_finished", Help: "Number of finished batches"}),
-
-	"task.created":   prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "task_created", Help: "Number of created tasks"}),
-	"task.deleted":   prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "task_deleted", Help: "Number of deleted tasks"}),
-	"task.updated":   prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "task_updated", Help: "Number of updated tasks"}),
-	"task.canceled":  prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "task_canceled", Help: "Number of canceled tasks"}),
-	"task.restarted": prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "task_restarted", Help: "Number of restarted tasks"}),
-
-	"preset.created": prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "preset_created", Help: "Number of created presets"}),
-	"preset.updated": prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "preset_updated", Help: "Number of updated presets"}),
-	"preset.deleted": prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "preset_deleted", Help: "Number of deleted presets"}),
-
-	"webhook.created":         prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "webhook_created", Help: "Number of created webhooks"}),
-	"webhook.executed":        prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "webhook_executed", Help: "Number of executed webhooks"}),
-	"webhook.executed.direct": prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "webhook_executed_direct", Help: "Number of directly executed webhooks"}),
-	"webhook.updated":         prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "webhook_updated", Help: "Number of updated webhooks"}),
-	"webhook.deleted":         prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "webhook_deleted", Help: "Number of deleted webhooks"}),
-
-	"watchfolder.created":  prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "watchfolder_created", Help: "Number of created watchfolders"}),
-	"watchfolder.executed": prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "watchfolder_executed", Help: "Number of executed watchfolders"}),
-	"watchfolder.updated":  prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "watchfolder_updated", Help: "Number of updated watchfolder"}),
-	"watchfolder.deleted":  prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "watchfolder_deleted", Help: "Number of deleted watchfolders"}),
-
-	"websocket.broadcast":  prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "websocket_broadcast", Help: "Number of broadcasted messages"}),
-	"websocket.connect":    prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "websocket_connect", Help: "Number of websocket connections"}),
-	"websocket.disconnect": prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "websocket_disconnect", Help: "Number of websocket disconnections"}),
-}
-
-// use label map to make testing easier
-var gaugeVecLabels = map[string][]string{
-	"rest.api":            {"method", "path"},
-	"umami":               {"url", "screen", "language"},
-	"task.preProcessing":  {"sidecarPath", "scriptPath"},
-	"task.postProcessing": {"sidecarPath", "scriptPath"},
-	"preset.global":       {"name"},
-}
-var gaugesVec = map[string]*prometheus.GaugeVec{
-	"rest.api": prometheus.NewGaugeVec(
-		prometheus.GaugeOpts{
-			Namespace: namespace,
-			Name:      "rest_api",
-			Help:      "Number of requests against the RestAPI",
-		},
-		gaugeVecLabels["rest.api"],
-	),
-	"umami": prometheus.NewGaugeVec(
-		prometheus.GaugeOpts{
-			Namespace: namespace,
-			Name:      "umami",
-			Help:      "Number of requests coming from umami",
-		},
-		gaugeVecLabels["umami"],
-	),
-	"task.preProcessing": prometheus.NewGaugeVec(
-		prometheus.GaugeOpts{
-			Namespace: namespace,
-			Name:      "task_preProcessing",
-			Help:      "Number of preProcessing",
-		},
-		gaugeVecLabels["task.preProcessing"],
-	),
-	"task.postProcessing": prometheus.NewGaugeVec(
-		prometheus.GaugeOpts{
-			Namespace: namespace,
-			Name:      "task_postProcessing",
-			Help:      "Number of postProcessing",
-		},
-		gaugeVecLabels["task.postProcessing"],
-	),
-	"preset.global": prometheus.NewGaugeVec(
-		prometheus.GaugeOpts{
-			Namespace: namespace,
-			Name:      "preset_global",
-			Help:      "Number of global presets",
-		},
-		gaugeVecLabels["preset.global"],
-	),
-}
-
+// Registry is the registry exposed on /metrics. A dedicated registry (instead of the global default one)
+// keeps third-party libraries from adding metrics implicitly.
 var Registry = prometheus.NewRegistry()
 
+// telemetryRegistry holds metrics that are only sent with telemetry and are not exposed on /metrics
+var telemetryRegistry = prometheus.NewRegistry()
+
+var (
+	durationBuckets = []float64{1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600, 7200, 14400, 28800, 86400}
+	waitBuckets     = []float64{0.5, 1, 2, 5, 10, 30, 60, 300, 600, 1800, 3600, 14400, 86400}
+	scriptBuckets   = []float64{0.01, 0.05, 0.1, 0.5, 1, 5, 15, 30, 60, 300, 900, 3600}
+	speedBuckets    = []float64{0.1, 0.25, 0.5, 1, 1.5, 2, 4, 8, 16, 32, 64, 128}
+	webhookBuckets  = []float64{0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
+	scanBuckets     = []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 15, 60}
+)
+
+func counter(name, help string) prometheus.Counter {
+	return prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace, Name: name, Help: help})
+}
+
+func counterVec(name, help string, labels ...string) *prometheus.CounterVec {
+	return prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: namespace, Name: name, Help: help}, labels)
+}
+
+func gauge(name, help string) prometheus.Gauge {
+	return prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: name, Help: help})
+}
+
+func histogram(name, help string, buckets []float64) prometheus.Histogram {
+	return prometheus.NewHistogram(prometheus.HistogramOpts{Namespace: namespace, Name: name, Help: help, Buckets: buckets})
+}
+
+func histogramVec(name, help string, buckets []float64, labels ...string) *prometheus.HistogramVec {
+	return prometheus.NewHistogramVec(prometheus.HistogramOpts{Namespace: namespace, Name: name, Help: help, Buckets: buckets}, labels)
+}
+
+/**
+ * Resource lifecycle (API driven)
+ */
+
+var (
+	BatchesCreated  = counter("batches_created_total", "Number of created batches")
+	BatchesFinished = counter("batches_finished_total", "Number of finished batches (all tasks of the batch reached a final state)")
+
+	TasksCreated   = counter("tasks_created_total", "Number of created tasks")
+	TasksDeleted   = counter("tasks_deleted_total", "Number of deleted tasks")
+	TasksUpdated   = counter("tasks_updated_total", "Number of task updates triggered by cleanup and retries")
+	TasksCanceled  = counter("tasks_canceled_total", "Number of canceled tasks")
+	TasksRestarted = counter("tasks_restarted_total", "Number of restarted tasks")
+
+	PresetsCreated = counter("presets_created_total", "Number of created presets")
+	PresetsUpdated = counter("presets_updated_total", "Number of updated presets")
+	PresetsDeleted = counter("presets_deleted_total", "Number of deleted presets")
+	PresetsGlobal  = counterVec("presets_global_total", "Number of presets created or updated from a global preset", "name")
+
+	WebhooksCreated = counter("webhooks_created_total", "Number of created webhooks")
+	WebhooksUpdated = counter("webhooks_updated_total", "Number of updated webhooks")
+	WebhooksDeleted = counter("webhooks_deleted_total", "Number of deleted webhooks")
+
+	WatchfoldersCreated = counter("watchfolders_created_total", "Number of created watchfolders")
+	WatchfoldersUpdated = counter("watchfolders_updated_total", "Number of updated watchfolders")
+	WatchfoldersDeleted = counter("watchfolders_deleted_total", "Number of deleted watchfolders")
+)
+
+/**
+ * Task outcomes
+ */
+
+// Task results (label "result")
+const (
+	ResultSuccess  = "success"
+	ResultError    = "error"
+	ResultCanceled = "canceled"
+)
+
+// Task failure stages (label "stage")
+const (
+	StagePreProcessing  = "pre_processing"
+	StageSetup          = "setup"
+	StageFFmpeg         = "ffmpeg"
+	StagePostProcessing = "post_processing"
+	// StageInterrupted is used for tasks failed because their client crashed or went offline
+	StageInterrupted = "interrupted"
+)
+
+var (
+	TasksFinished = counterVec("tasks_finished_total", "Number of tasks that reached a final state, counted by the instance that set it", "result")
+	TasksFailed   = counterVec("tasks_failed_total", "Number of failed tasks by the stage they failed in", "stage")
+	TasksRetried  = counter("tasks_retried_total", "Number of automatic task retries")
+)
+
+/**
+ * Capacity (this instance)
+ */
+
+// TasksRunning is the number of tasks processed by this instance; see collectors.go for the
+// config based capacity gauges (tasks_max_concurrent, ffmpeg_available)
+var TasksRunning = gauge("tasks_running", "Number of tasks currently processed by this instance")
+
+/**
+ * Task durations and encode speed
+ */
+
+var (
+	TaskDuration  = histogramVec("task_duration_seconds", "Processing time of a task from start until its final state, by result", durationBuckets, "result")
+	TaskQueueWait = histogram("task_queue_wait_seconds", "Time a task waited in the queue before this instance started processing it", waitBuckets)
+
+	FFmpegSpeed        = histogram("ffmpeg_speed_ratio", "Average encode speed of a finished ffmpeg command (media time / wall time, 1 = realtime)", speedBuckets)
+	FFmpegMediaSeconds = counter("ffmpeg_media_seconds_total", "Seconds of media processed by ffmpeg")
+	FFmpegWallSeconds  = counter("ffmpeg_wall_seconds_total", "Wall clock seconds spent running ffmpeg")
+)
+
+/**
+ * Pre- and post-processing
+ */
+
+// Processing stages (label "stage")
+const (
+	ProcessingPre  = "pre"
+	ProcessingPost = "post"
+)
+
+var (
+	ProcessingRuns      = counterVec("processing_runs_total", "Number of pre- / post-processing runs by result", "stage", "result")
+	ProcessingDuration  = histogramVec("processing_duration_seconds", "Duration of pre- / post-processing runs", scriptBuckets, "stage")
+	ProcessingExitCodes = counterVec("processing_script_exit_codes_total", "Exit codes of pre- / post-processing scripts (-1 = could not be started / killed)", "stage", "code")
+)
+
+/**
+ * Webhooks
+ */
+
+// Webhook kinds (label "kind")
+const (
+	WebhookGlobal = "global"
+	WebhookDirect = "direct"
+)
+
+var (
+	WebhooksFired      = counterVec("webhooks_fired_total", "Number of fired webhooks (deliveries started) by kind", "kind")
+	WebhookAttempts    = counterVec("webhook_delivery_attempts_total", "Number of webhook delivery attempts by response status class (2xx, 3xx, 4xx, 5xx or error)", "status")
+	WebhookDeliveries  = counterVec("webhook_deliveries_total", "Number of finished webhook deliveries by event and result (success or failed after all retries)", "event", "result")
+	WebhookAttemptTime = histogram("webhook_delivery_attempt_duration_seconds", "Duration of a single webhook delivery attempt", webhookBuckets)
+)
+
+/**
+ * Watchfolders
+ */
+
+var (
+	WatchfolderScans        = counterVec("watchfolder_scans_total", "Number of watchfolder scans by result", "result")
+	WatchfolderScanDuration = histogram("watchfolder_scan_duration_seconds", "Duration of a watchfolder scan", scanBuckets)
+	WatchfolderFilesQueued  = counter("watchfolder_files_queued_total", "Number of files picked up by watchfolders (tasks created)")
+)
+
+/**
+ * Websocket and cluster messaging
+ */
+
+var (
+	WebsocketConnections = gauge("websocket_connections", "Number of currently open websocket connections")
+	WebsocketConnects    = counter("websocket_connects_total", "Number of websocket connections opened")
+	WebsocketDisconnects = counter("websocket_disconnects_total", "Number of websocket connections closed")
+	WebsocketMessages    = counter("websocket_messages_sent_total", "Number of messages sent to websocket connections")
+	WebsocketDropped     = counterVec("websocket_broadcasts_dropped_total", "Number of broadcasts dropped because a queue was full", "queue")
+
+	ClusterNotifySent     = counter("cluster_notifications_sent_total", "Number of cluster notifications sent (pg_notify)")
+	ClusterNotifyReceived = counter("cluster_notifications_received_total", "Number of cluster notifications received from other instances")
+	ClusterNotifyErrors   = counterVec("cluster_notification_errors_total", "Number of failed cluster notifications by step", "step")
+	ClusterNotifyBytes    = counterVec("cluster_notification_bytes_total", "Size of cluster notifications (compressed and encoded) by direction", "direction")
+	ClusterListenerEvents = counterVec("cluster_listener_events_total", "Number of LISTEN connection events (connected, disconnected, reconnected, connection_attempt_failed)", "event")
+)
+
+/**
+ * HTTP
+ */
+
+var (
+	HTTPRequestDuration  = histogramVec("http_request_duration_seconds", "Duration of HTTP requests by method, route template and status code", prometheus.DefBuckets, "method", "route", "code")
+	HTTPRequestsInFlight = gauge("http_requests_in_flight", "Number of HTTP requests currently being served")
+)
+
+/**
+ * Telemetry only (not exposed on /metrics)
+ */
+
+// Umami counts UI analytics events; labels are not bounded, so it is only sent with telemetry
+var Umami = counterVec("umami_total", "Number of requests coming from umami", "url", "screen", "language")
+
+// Legacy telemetry series. They keep the label shape and semantics of the historic telemetry payload
+// (see telemetry.go), which differ from the Prometheus metrics replacing them on /metrics.
+var (
+	// LegacyRestAPI counts /api/* requests passing auth by method and route template ("rest.api")
+	LegacyRestAPI = counterVec("legacy_rest_api_total", "Number of requests against the RestAPI", "method", "path")
+	// LegacyPreProcessing / LegacyPostProcessing count processing runs by whether sidecarPath / scriptPath
+	// are set but empty ("task.preProcessing" / "task.postProcessing")
+	LegacyPreProcessing  = counterVec("legacy_task_pre_processing_total", "Number of preProcessing", "sidecarPath", "scriptPath")
+	LegacyPostProcessing = counterVec("legacy_task_post_processing_total", "Number of postProcessing", "sidecarPath", "scriptPath")
+)
+
+// exposed lists every collector registered on Registry (also used by tests)
+var exposed = []prometheus.Collector{
+	BatchesCreated, BatchesFinished,
+	TasksCreated, TasksDeleted, TasksUpdated, TasksCanceled, TasksRestarted,
+	PresetsCreated, PresetsUpdated, PresetsDeleted, PresetsGlobal,
+	WebhooksCreated, WebhooksUpdated, WebhooksDeleted,
+	WatchfoldersCreated, WatchfoldersUpdated, WatchfoldersDeleted,
+
+	TasksFinished, TasksFailed, TasksRetried,
+	TasksRunning, TasksMaxConcurrent, FFmpegAvailable,
+	TaskDuration, TaskQueueWait, FFmpegSpeed, FFmpegMediaSeconds, FFmpegWallSeconds,
+	ProcessingRuns, ProcessingDuration, ProcessingExitCodes,
+	WebhooksFired, WebhookAttempts, WebhookDeliveries, WebhookAttemptTime,
+	WatchfolderScans, WatchfolderScanDuration, WatchfolderFilesQueued,
+	WebsocketConnections, WebsocketConnects, WebsocketDisconnects, WebsocketMessages, WebsocketDropped,
+	ClusterNotifySent, ClusterNotifyReceived, ClusterNotifyErrors, ClusterNotifyBytes, ClusterListenerEvents,
+	HTTPRequestDuration, HTTPRequestsInFlight,
+
+	infoCollector{},
+	clusterState,
+}
+
 func init() {
-	for _, gauge := range gauges {
-		Registry.MustRegister(gauge)
-	}
-	for _, gaugeVec := range gaugesVec {
-		Registry.MustRegister(gaugeVec)
-	}
-}
-
-func Gauges() map[string]prometheus.Gauge {
-	return gauges
-}
-
-func GaugesVec() map[string]*prometheus.GaugeVec {
-	return gaugesVec
-}
-
-func Gauge(key string) prometheus.Gauge {
-	if g, ok := gauges[key]; ok {
-		return g
-	}
-	panic("gauge not found: " + key)
-}
-
-func GaugeVec(key string) *prometheus.GaugeVec {
-	if g, ok := gaugesVec[key]; ok {
-		return g
-	}
-	panic("gauge not found: " + key)
+	Registry.MustRegister(exposed...)
+	Registry.MustRegister(
+		collectors.NewGoCollector(),
+		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
+		collectors.NewBuildInfoCollector(),
+	)
+	telemetryRegistry.MustRegister(Umami, LegacyRestAPI, LegacyPreProcessing, LegacyPostProcessing)
 }
