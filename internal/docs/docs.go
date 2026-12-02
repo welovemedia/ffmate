@@ -32,6 +32,21 @@ const docTemplate = `{
                     "apikeys"
                 ],
                 "summary": "List all api keys",
+                "operationId": "listAPIKeys",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "the page of a pagination request (min 0)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "name": "perPage",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -62,6 +77,7 @@ const docTemplate = `{
                     "apikeys"
                 ],
                 "summary": "Add a new api key",
+                "operationId": "createAPIKey",
                 "parameters": [
                     {
                         "description": "new api key",
@@ -99,6 +115,7 @@ const docTemplate = `{
                     "apikeys"
                 ],
                 "summary": "Get single api key",
+                "operationId": "getAPIKey",
                 "parameters": [
                     {
                         "type": "string",
@@ -132,6 +149,7 @@ const docTemplate = `{
                     "apikeys"
                 ],
                 "summary": "Delete an api key",
+                "operationId": "deleteAPIKey",
                 "parameters": [
                     {
                         "type": "string",
@@ -164,6 +182,7 @@ const docTemplate = `{
                     "apikeys"
                 ],
                 "summary": "Rotate an api key",
+                "operationId": "rotateAPIKey",
                 "parameters": [
                     {
                         "type": "string",
@@ -202,6 +221,7 @@ const docTemplate = `{
                     "tasks"
                 ],
                 "summary": "Add a batch of tasks",
+                "operationId": "createBatch",
                 "parameters": [
                     {
                         "description": "new batch",
@@ -209,10 +229,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/dto.NewBatch"
-                            }
+                            "$ref": "#/definitions/dto.NewBatch"
                         }
                     }
                 ],
@@ -220,10 +237,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/definitions/dto.Batch"
-                            }
+                            "$ref": "#/definitions/dto.Batch"
                         }
                     }
                 }
@@ -238,7 +252,8 @@ const docTemplate = `{
                 "tags": [
                     "tasks"
                 ],
-                "summary": "Get a btach",
+                "summary": "Get a batch",
+                "operationId": "getBatch",
                 "parameters": [
                     {
                         "type": "string",
@@ -246,6 +261,18 @@ const docTemplate = `{
                         "name": "uuid",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "the page of a pagination request (min 0)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "name": "perPage",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -268,6 +295,7 @@ const docTemplate = `{
                     "clients"
                 ],
                 "summary": "List all clients",
+                "operationId": "listClients",
                 "parameters": [
                     {
                         "type": "integer",
@@ -302,6 +330,7 @@ const docTemplate = `{
                     "debug"
                 ],
                 "summary": "Turn debugging off",
+                "operationId": "disableDebug",
                 "responses": {
                     "204": {
                         "description": "No Content"
@@ -316,6 +345,16 @@ const docTemplate = `{
                     "debug"
                 ],
                 "summary": "Set debug namespace(s)",
+                "operationId": "setDebugNamespace",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "the debugo namespace(s) to enable (eg. '*')",
+                        "name": "namespace",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "204": {
                         "description": "No Content"
@@ -333,6 +372,21 @@ const docTemplate = `{
                     "presets"
                 ],
                 "summary": "List all presets",
+                "operationId": "listPresets",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "the page of a pagination request (min 0)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "name": "perPage",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -357,6 +411,7 @@ const docTemplate = `{
                     "presets"
                 ],
                 "summary": "Add a new preset",
+                "operationId": "createPreset",
                 "parameters": [
                     {
                         "description": "new preset",
@@ -380,7 +435,7 @@ const docTemplate = `{
         },
         "/presets/{uuid}": {
             "get": {
-                "description": "Get a preset",
+                "description": "Get a single preset by its uuid",
                 "produces": [
                     "application/json"
                 ],
@@ -388,6 +443,16 @@ const docTemplate = `{
                     "presets"
                 ],
                 "summary": "Get a preset",
+                "operationId": "getPreset",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "the presets uuid",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -409,6 +474,7 @@ const docTemplate = `{
                     "presets"
                 ],
                 "summary": "Update a preset",
+                "operationId": "updatePreset",
                 "parameters": [
                     {
                         "description": "new preset",
@@ -418,6 +484,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/dto.NewPreset"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "the presets uuid",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -438,6 +511,7 @@ const docTemplate = `{
                     "presets"
                 ],
                 "summary": "Delete a preset",
+                "operationId": "deletePreset",
                 "parameters": [
                     {
                         "type": "string",
@@ -464,6 +538,7 @@ const docTemplate = `{
                     "settings"
                 ],
                 "summary": "Get all settings",
+                "operationId": "getSettings",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -485,6 +560,7 @@ const docTemplate = `{
                     "settings"
                 ],
                 "summary": "Save all settings",
+                "operationId": "saveSettings",
                 "parameters": [
                     {
                         "description": "save settings",
@@ -516,6 +592,7 @@ const docTemplate = `{
                     "tasks"
                 ],
                 "summary": "List all tasks",
+                "operationId": "listTasks",
                 "parameters": [
                     {
                         "type": "integer",
@@ -527,6 +604,22 @@ const docTemplate = `{
                         "type": "integer",
                         "description": "the amount of results of a pagination request (min 1; max: 100)",
                         "name": "perPage",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "ALL",
+                            "QUEUED",
+                            "RUNNING",
+                            "PRE_PROCESSING",
+                            "POST_PROCESSING",
+                            "DONE_SUCCESSFUL",
+                            "DONE_ERROR",
+                            "DONE_CANCELED"
+                        ],
+                        "type": "string",
+                        "description": "filter tasks by status",
+                        "name": "status",
                         "in": "query"
                     }
                 ],
@@ -543,7 +636,7 @@ const docTemplate = `{
                 }
             },
             "post": {
-                "description": "Add a new tasks to the queue",
+                "description": "Add a new task to the queue",
                 "consumes": [
                     "application/json"
                 ],
@@ -554,6 +647,7 @@ const docTemplate = `{
                     "tasks"
                 ],
                 "summary": "Add a new task",
+                "operationId": "createTask",
                 "parameters": [
                     {
                         "description": "new task",
@@ -585,6 +679,7 @@ const docTemplate = `{
                     "tasks"
                 ],
                 "summary": "Get single task",
+                "operationId": "getTask",
                 "parameters": [
                     {
                         "type": "string",
@@ -612,6 +707,7 @@ const docTemplate = `{
                     "tasks"
                 ],
                 "summary": "Delete a task",
+                "operationId": "deleteTask",
                 "parameters": [
                     {
                         "type": "string",
@@ -644,6 +740,7 @@ const docTemplate = `{
                     "tasks"
                 ],
                 "summary": "Cancel a task",
+                "operationId": "cancelTask",
                 "parameters": [
                     {
                         "type": "string",
@@ -673,6 +770,7 @@ const docTemplate = `{
                     "tasks"
                 ],
                 "summary": "Restart a task",
+                "operationId": "restartTask",
                 "parameters": [
                     {
                         "type": "string",
@@ -692,6 +790,27 @@ const docTemplate = `{
                 }
             }
         },
+        "/version": {
+            "get": {
+                "description": "Get the version of the ffmate server",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "version"
+                ],
+                "summary": "Get the version",
+                "operationId": "getVersion",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Version"
+                        }
+                    }
+                }
+            }
+        },
         "/watchfolders": {
             "get": {
                 "description": "List all existing watchfolders",
@@ -702,6 +821,21 @@ const docTemplate = `{
                     "watchfolder"
                 ],
                 "summary": "List all watchfolders",
+                "operationId": "listWatchfolders",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "the page of a pagination request (min 0)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "name": "perPage",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -710,38 +844,6 @@ const docTemplate = `{
                             "items": {
                                 "$ref": "#/definitions/dto.Watchfolder"
                             }
-                        }
-                    }
-                }
-            },
-            "put": {
-                "description": "Update a watchfolder",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "watchfolder"
-                ],
-                "summary": "Update a watchfolder",
-                "parameters": [
-                    {
-                        "description": "new watchfolder",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/dto.NewWatchfolder"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/dto.Watchfolder"
                         }
                     }
                 }
@@ -758,6 +860,7 @@ const docTemplate = `{
                     "watchfolder"
                 ],
                 "summary": "Add a new watchfolder",
+                "operationId": "createWatchfolder",
                 "parameters": [
                     {
                         "description": "new watchfolder",
@@ -789,7 +892,48 @@ const docTemplate = `{
                     "watchfolder"
                 ],
                 "summary": "Get single watchfolder",
+                "operationId": "getWatchfolder",
                 "parameters": [
+                    {
+                        "type": "string",
+                        "description": "the watchfolders uuid",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.Watchfolder"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Update a watchfolder",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "watchfolder"
+                ],
+                "summary": "Update a watchfolder",
+                "operationId": "updateWatchfolder",
+                "parameters": [
+                    {
+                        "description": "new watchfolder",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.NewWatchfolder"
+                        }
+                    },
                     {
                         "type": "string",
                         "description": "the watchfolders uuid",
@@ -816,6 +960,7 @@ const docTemplate = `{
                     "watchfolder"
                 ],
                 "summary": "Delete a watchfolder",
+                "operationId": "deleteWatchfolder",
                 "parameters": [
                     {
                         "type": "string",
@@ -842,6 +987,21 @@ const docTemplate = `{
                     "webhooks"
                 ],
                 "summary": "List all webhooks",
+                "operationId": "listWebhooks",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "the page of a pagination request (min 0)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "name": "perPage",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -866,6 +1026,7 @@ const docTemplate = `{
                     "webhooks"
                 ],
                 "summary": "Add a new webhook",
+                "operationId": "createWebhook",
                 "parameters": [
                     {
                         "description": "new webhook",
@@ -897,6 +1058,21 @@ const docTemplate = `{
                     "webhooks"
                 ],
                 "summary": "List all webhooks executions",
+                "operationId": "listWebhookExecutions",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "the page of a pagination request (min 0)",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "name": "perPage",
+                        "in": "query"
+                    }
+                ],
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -920,6 +1096,7 @@ const docTemplate = `{
                     "webhooks"
                 ],
                 "summary": "Get single webhook",
+                "operationId": "getWebhook",
                 "parameters": [
                     {
                         "type": "string",
@@ -950,6 +1127,7 @@ const docTemplate = `{
                     "webhooks"
                 ],
                 "summary": "Update a webhook",
+                "operationId": "updateWebhook",
                 "parameters": [
                     {
                         "description": "updated webhook",
@@ -959,6 +1137,13 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/dto.NewWebhook"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "the webhooks uuid",
+                        "name": "uuid",
+                        "in": "path",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -979,6 +1164,7 @@ const docTemplate = `{
                     "webhooks"
                 ],
                 "summary": "Delete a webhook",
+                "operationId": "deleteWebhook",
                 "parameters": [
                     {
                         "type": "string",
@@ -1492,6 +1678,14 @@ const docTemplate = `{
                 "DoneCanceled",
                 "All"
             ]
+        },
+        "dto.Version": {
+            "type": "object",
+            "properties": {
+                "version": {
+                    "type": "string"
+                }
+            }
         },
         "dto.Watchfolder": {
             "type": "object",

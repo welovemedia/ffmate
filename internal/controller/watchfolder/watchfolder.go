@@ -47,6 +47,7 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Param uuid path string true "the watchfolders uuid"
 // @Produce json
 // @Success 204
+// @ID deleteWatchfolder
 // @Router /watchfolders/{uuid} [delete]
 func (c *Controller) delete(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -65,6 +66,9 @@ func (c *Controller) delete(response *goyave.Response, request *goyave.Request) 
 // @Tags watchfolder
 // @Produce json
 // @Success 200 {object} []dto.Watchfolder
+// @Param page query int false "the page of a pagination request (min 0)"
+// @Param perPage query int false "the amount of results of a pagination request (min 1; max: 100)"
+// @ID listWatchfolders
 // @Router /watchfolders [get]
 func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 	query := typeutil.MustConvert[*dto.Pagination](request.Query)
@@ -93,6 +97,7 @@ func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 // @Param request body dto.NewWatchfolder true "new watchfolder"
 // @Produce json
 // @Success 200 {object} dto.Watchfolder
+// @ID createWatchfolder
 // @Router /watchfolders [post]
 func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 	newWatchfolder := typeutil.MustConvert[*dto.NewWatchfolder](request.Data)
@@ -112,6 +117,7 @@ func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 // @Param uuid path string true "the watchfolders uuid"
 // @Produce json
 // @Success 200 {object} dto.Watchfolder
+// @ID getWatchfolder
 // @Router /watchfolders/{uuid} [get]
 func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -132,7 +138,9 @@ func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 // @Param request body dto.NewWatchfolder true "new watchfolder"
 // @Produce json
 // @Success 200 {object} dto.Watchfolder
-// @Router /watchfolders [put]
+// @Param uuid path string true "the watchfolders uuid"
+// @ID updateWatchfolder
+// @Router /watchfolders/{uuid} [put]
 func (c *Controller) update(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
 	newWebhook := typeutil.MustConvert[*dto.NewWatchfolder](request.Data)

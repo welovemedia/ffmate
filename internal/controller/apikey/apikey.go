@@ -52,6 +52,9 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Produce json
 // @Success 200 {object} []dto.APIKey
 // @Failure 412 {object} exception.HTTPError
+// @Param page query int false "the page of a pagination request (min 0)"
+// @Param perPage query int false "the amount of results of a pagination request (min 1; max: 100)"
+// @ID listAPIKeys
 // @Router /apikeys [get]
 func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 	query := typeutil.MustConvert[*dto.Pagination](request.Query)
@@ -80,6 +83,7 @@ func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 // @Produce json
 // @Success 200 {object} dto.CreatedAPIKey
 // @Failure 412 {object} exception.HTTPError
+// @ID createAPIKey
 // @Router /apikeys [post]
 func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 	newAPIKey := typeutil.MustConvert[*dto.NewAPIKey](request.Data)
@@ -100,6 +104,7 @@ func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 // @Produce json
 // @Success 200 {object} dto.APIKey
 // @Failure 412 {object} exception.HTTPError
+// @ID getAPIKey
 // @Router /apikeys/{uuid} [get]
 func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 	apiKey, err := c.apiKeyService.Get(request.RouteParams["uuid"])
@@ -118,6 +123,7 @@ func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 // @Produce json
 // @Success 200 {object} dto.CreatedAPIKey
 // @Failure 412 {object} exception.HTTPError
+// @ID rotateAPIKey
 // @Router /apikeys/{uuid}/rotate [post]
 func (c *Controller) rotate(response *goyave.Response, request *goyave.Request) {
 	apiKey, key, err := c.apiKeyService.Rotate(request.RouteParams["uuid"])
@@ -136,6 +142,7 @@ func (c *Controller) rotate(response *goyave.Response, request *goyave.Request) 
 // @Produce json
 // @Success 204
 // @Failure 412 {object} exception.HTTPError
+// @ID deleteAPIKey
 // @Router /apikeys/{uuid} [delete]
 func (c *Controller) delete(response *goyave.Response, request *goyave.Request) {
 	if err := c.apiKeyService.Delete(request.RouteParams["uuid"]); err != nil {

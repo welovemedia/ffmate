@@ -18,6 +18,11 @@ builds:
     goarch:
       - arm64
       - amd64
+    hooks:
+      post:
+        # package the binary as mcp bundle (dist/ffmate_<Os>_<arch>.mcpb)
+        - cmd: ./mcpb/build.sh "{{ .Path }}" "{{ .Os }}" "{{ .Arch }}" "{{ .Version }}"
+          output: true
 
 dockers_v2:
   - images:
@@ -44,9 +49,15 @@ archives:
       - goos: windows
         formats: [zip]
 
+checksum:
+  extra_files:
+    - glob: ./dist/*.mcpb
+
 release:
   mode: replace
   draft: true
+  extra_files:
+    - glob: ./dist/*.mcpb
 
 changelog:
   sort: asc

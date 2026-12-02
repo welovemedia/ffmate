@@ -41,7 +41,7 @@ dev+e2e:
 	go run -race main.go server --identifier="test.e2e" --debug="info:?,debug:?,warn:?,error:?" --send-telemetry=false --no-ui=true --database="/tmp/test.db"
 
 swagger:
-	swag init --outputTypes go -o internal/docs
+	go run github.com/swaggo/swag/cmd/swag@v1.16.6 init --outputTypes go -o internal/docs
 
 mkdir+bin:
 	mkdir -p _bin
