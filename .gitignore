@@ -12,3 +12,4 @@ _app
 !**/ui-build/index.html
 coverage.txt
 edith.yaml
+.claude
