@@ -40,6 +40,7 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Param perPage query int false "the amount of results of a pagination request (min 1; max: 100)"
 // @Produce json
 // @Success 200 {object} []dto.Client
+// @ID listClients
 // @Router /clients [get]
 func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 	query := typeutil.MustConvert[*dto.Pagination](request.Query)
