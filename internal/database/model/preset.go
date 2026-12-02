@@ -8,21 +8,21 @@ import (
 )
 
 type Preset struct {
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	Webhooks       *dto.DirectWebhooks       `gorm:"type:jsonb"`
-	PostProcessing *dto.NewPrePostProcessing `gorm:"type:jsonb"`
-	PreProcessing  *dto.NewPrePostProcessing `gorm:"type:jsonb"`
-	DeletedAt      gorm.DeletedAt            `gorm:"index"`
-	Name           string
-	OutputFile     string
-	Command        string
-	Labels         []Label `gorm:"many2many:preset_labels;"`
-	UUID           string
-	Description    string
-	Retries        int
-	Priority       uint
-	ID             uint `gorm:"primarykey"`
+	CreatedAt      time.Time                 `json:"createdAt"`
+	UpdatedAt      time.Time                 `json:"updatedAt"`
+	Webhooks       *dto.DirectWebhooks       `gorm:"type:jsonb" json:"webhooks"`
+	PostProcessing *dto.NewPrePostProcessing `gorm:"type:jsonb" json:"postProcessing"`
+	PreProcessing  *dto.NewPrePostProcessing `gorm:"type:jsonb" json:"preProcessing"`
+	DeletedAt      gorm.DeletedAt            `gorm:"index" json:"-"`
+	Name           string                    `json:"name"`
+	OutputFile     string                    `json:"outputFile"`
+	Command        string                    `json:"command"`
+	Labels         []Label                   `gorm:"many2many:preset_labels;" json:"labels"`
+	UUID           string                    `json:"uuid"`
+	Description    string                    `json:"description"`
+	Retries        int                       `json:"retries"`
+	Priority       uint                      `json:"priority"`
+	ID             uint                      `gorm:"primarykey" json:"-"`
 }
 
 func (m *Preset) ToDTO() *dto.Preset {

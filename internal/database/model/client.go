@@ -6,19 +6,19 @@ import (
 )
 
 type Client struct {
-	Identifier string `gorm:"primaryKey"`
+	Identifier string `gorm:"primaryKey" json:"identifier"`
 
-	Session string
-	Cluster string
-	Labels  []Label `gorm:"many2many:client_labels;"`
+	Session string  `json:"-"` // identifies the running process, never part of a backup
+	Cluster string  `json:"cluster"`
+	Labels  []Label `gorm:"many2many:client_labels;" json:"labels"`
 
-	OS                 string
-	Arch               string
-	Version            string
-	FFMpeg             string
-	MaxConcurrentTasks int
+	OS                 string `json:"os"`
+	Arch               string `json:"arch"`
+	Version            string `json:"version"`
+	FFMpeg             string `json:"ffmpeg"`
+	MaxConcurrentTasks int    `json:"maxConcurrentTasks"`
 
-	LastSeen int64
+	LastSeen int64 `json:"lastSeen"`
 }
 
 func (c *Client) ToDTO() *dto.Client {
