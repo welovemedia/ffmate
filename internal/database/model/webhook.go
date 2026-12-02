@@ -8,13 +8,13 @@ import (
 )
 
 type Webhook struct {
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	DeletedAt gorm.DeletedAt `gorm:"index"`
-	UUID      string
-	Event     dto.WebhookEvent
-	URL       string
-	ID        uint `gorm:"primarykey"`
+	CreatedAt time.Time        `json:"createdAt"`
+	UpdatedAt time.Time        `json:"updatedAt"`
+	DeletedAt gorm.DeletedAt   `gorm:"index" json:"-"`
+	UUID      string           `json:"uuid"`
+	Event     dto.WebhookEvent `json:"event"`
+	URL       string           `json:"url"`
+	ID        uint             `gorm:"primarykey" json:"-"`
 }
 
 func (m *Webhook) ToDTO() *dto.Webhook {
