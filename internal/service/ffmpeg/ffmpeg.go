@@ -13,12 +13,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/mattn/go-shellwords"
 	"github.com/welovemedia/ffmate/v2/internal/cfg"
 	"github.com/welovemedia/ffmate/v2/internal/database/model"
 	"github.com/welovemedia/ffmate/v2/internal/debug"
+	"github.com/welovemedia/ffmate/v2/internal/metrics"
 	"github.com/welovemedia/ffmate/v2/internal/service"
 )
 
@@ -74,6 +76,7 @@ func (s *Service) Execute(request *ExecutionRequest) error {
 
 		var stderrBuf bytes.Buffer
 		var duration float64
+		var mediaTime float64 // media time processed so far (out_time_us of the -progress output)
 
 		stderrPipe, err := cmd.StderrPipe()
 		if err != nil {
@@ -83,6 +86,7 @@ func (s *Service) Execute(request *ExecutionRequest) error {
 		if err := cmd.Start(); err != nil {
 			return fmt.Errorf("FFMPEG - failed to start ffmpeg: %v", err)
 		}
+		startedAt := time.Now()
 
 		reDuration := regexp.MustCompile(`Duration: (\d+:\d+:\d+\.\d+)`)
 
@@ -93,6 +97,9 @@ func (s *Service) Execute(request *ExecutionRequest) error {
 			if match := reDuration.FindStringSubmatch(line); match != nil {
 				durationStr := match[1]
 				duration = s.parseDuration(durationStr)
+			}
+			if t, ok := parseOutTime(line); ok {
+				mediaTime = t
 			}
 			if progress := s.parseFFmpegOutput(line, duration); progress != nil {
 				p := math.Min(100, math.Round((progress.Time/duration*100)*100)/100)
@@ -114,8 +121,32 @@ func (s *Service) Execute(request *ExecutionRequest) error {
 		if err != nil {
 			return errors.New(stderr)
 		}
+		observeSpeed(mediaTime, time.Since(startedAt).Seconds())
 	}
 	return nil
+}
+
+// parseOutTime returns the processed media time in seconds of an "out_time_us=" line of the -progress output
+func parseOutTime(line string) (float64, bool) {
+	us, ok := strings.CutPrefix(line, "out_time_us=")
+	if !ok {
+		return 0, false
+	}
+	v, err := strconv.ParseInt(us, 10, 64)
+	if err != nil || v <= 0 {
+		return 0, false
+	}
+	return float64(v) / 1e6, true
+}
+
+// observeSpeed records the encode speed of a successfully finished ffmpeg command
+func observeSpeed(mediaSeconds, wallSeconds float64) {
+	if mediaSeconds <= 0 || wallSeconds <= 0 {
+		return
+	}
+	metrics.FFmpegMediaSeconds.Add(mediaSeconds)
+	metrics.FFmpegWallSeconds.Add(wallSeconds)
+	metrics.FFmpegSpeed.Observe(mediaSeconds / wallSeconds)
 }
 
 // splitCommandChain splits a command at && operators that are not quoted, so a quoted value

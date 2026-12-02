@@ -75,10 +75,10 @@ func (s *Service) Add(newPreset *dto.NewPreset) (*model.Preset, error) {
 	debug.Preset.Info("created preset (uuid: %s)", w.UUID)
 
 	if newPreset.GlobalPresetName != "" {
-		metrics.GaugeVec("preset.global").WithLabelValues(newPreset.GlobalPresetName).Inc()
+		metrics.PresetsGlobal.WithLabelValues(newPreset.GlobalPresetName).Inc()
 	}
 
-	metrics.Gauge("preset.created").Inc()
+	metrics.PresetsCreated.Inc()
 	s.webhookService.Fire(dto.PresetCreated, w.ToDTO())
 	s.webhookService.FireDirect(w.Webhooks, dto.PresetCreated, w.ToDTO())
 	s.websocketService.Broadcast(websocket.PresetCreated, w.ToDTO())
@@ -121,10 +121,10 @@ func (s *Service) Update(uuid string, newPreset *dto.NewPreset) (*model.Preset, 
 	debug.Preset.Info("updated preset (uuid: %s)", w.UUID)
 
 	if newPreset.GlobalPresetName != "" {
-		metrics.GaugeVec("preset.global").WithLabelValues(newPreset.GlobalPresetName).Inc()
+		metrics.PresetsGlobal.WithLabelValues(newPreset.GlobalPresetName).Inc()
 	}
 
-	metrics.Gauge("preset.updated").Inc()
+	metrics.PresetsUpdated.Inc()
 	s.webhookService.Fire(dto.PresetUpdated, w.ToDTO())
 	s.webhookService.FireDirect(w.Webhooks, dto.PresetUpdated, w.ToDTO())
 	s.websocketService.Broadcast(websocket.PresetUpdated, w.ToDTO())
@@ -150,7 +150,7 @@ func (s *Service) Delete(uuid string) error {
 
 	debug.Preset.Info("deleted preset (uuid: %s)", uuid)
 
-	metrics.Gauge("preset.deleted").Inc()
+	metrics.PresetsDeleted.Inc()
 	s.webhookService.Fire(dto.PresetDeleted, w.ToDTO())
 	s.webhookService.FireDirect(w.Webhooks, dto.PresetDeleted, w.ToDTO())
 	s.websocketService.Broadcast(websocket.PresetDeleted, w.ToDTO())

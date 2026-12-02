@@ -18,7 +18,7 @@ func (c *Controller) Init(server *goyave.Server) {
 
 func (c *Controller) RegisterRoutes(router *goyave.Router) {
 	router.Get("/metrics", func(response *goyave.Response, request *goyave.Request) {
-		handler := promhttp.HandlerFor(metrics.Registry, promhttp.HandlerOpts{})
+		handler := promhttp.HandlerFor(metrics.Registry, promhttp.HandlerOpts{ErrorHandling: promhttp.ContinueOnError})
 		handler.ServeHTTP(response, request.Request())
 	})
 }
