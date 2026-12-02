@@ -3,18 +3,6 @@ module github.com/welovemedia/ffmate/v2
 go 1.27.4
 
 require (
-	github.com/google/uuid v1.6.0
-	github.com/prometheus/client_golang v1.23.2
-	github.com/prometheus/client_model v0.6.2
-	github.com/sanbornm/go-selfupdate v0.0.0-20230714125711-e1c03e3d6ac7
-	github.com/spf13/cobra v1.10.1
-	github.com/spf13/viper v1.21.0
-	github.com/yosev/debugo v0.6.3
-	gorm.io/gorm v1.31.2
-	goyave.dev/goyave/v5 v5.12.7
-)
-
-require (
 	github.com/Code-Hex/uniseg v0.2.0 // indirect
 	github.com/KyleBanks/depth v1.2.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
@@ -30,7 +18,7 @@ require (
 	github.com/go-viper/mapstructure/v2 v2.4.0 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
-	github.com/gorilla/websocket v1.5.3 // indirect
+	github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
@@ -86,12 +74,21 @@ require (
 require (
 	github.com/andybalholm/brotli v1.2.7
 	github.com/glebarez/sqlite v1.11.0
+	github.com/google/uuid v1.6.0
 	github.com/lib/pq v1.10.9
 	github.com/mattn/go-shellwords v1.0.12
 	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/prometheus/client_golang v1.23.2
+	github.com/prometheus/client_model v0.6.2
+	github.com/sanbornm/go-selfupdate v0.0.0-20230714125711-e1c03e3d6ac7
+	github.com/spf13/cobra v1.10.1
+	github.com/spf13/viper v1.21.0
 	github.com/stretchr/testify v1.12.1
 	github.com/swaggo/http-swagger v1.3.4
 	github.com/swaggo/swag v1.16.6
 	github.com/tidwall/gjson v1.18.0
+	github.com/yosev/debugo v0.6.3
 	gorm.io/driver/postgres v1.6.3
+	gorm.io/gorm v1.31.2
+	goyave.dev/goyave/v5 v5.12.7
 )
