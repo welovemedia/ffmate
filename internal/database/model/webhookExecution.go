@@ -8,15 +8,15 @@ import (
 )
 
 type WebhookExecution struct {
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	Request   *dto.WebhookRequest  `gorm:"json"`
-	Response  *dto.WebhookResponse `gorm:"json"`
-	DeletedAt gorm.DeletedAt       `gorm:"index"`
-	UUID      string
-	Event     dto.WebhookEvent
-	URL       string
-	ID        uint `gorm:"primarykey"`
+	CreatedAt time.Time            `json:"createdAt"`
+	UpdatedAt time.Time            `json:"updatedAt"`
+	Request   *dto.WebhookRequest  `gorm:"json" json:"request"`
+	Response  *dto.WebhookResponse `gorm:"json" json:"response"`
+	DeletedAt gorm.DeletedAt       `gorm:"index" json:"-"`
+	UUID      string               `json:"uuid"`
+	Event     dto.WebhookEvent     `json:"event"`
+	URL       string               `json:"url"`
+	ID        uint                 `gorm:"primarykey" json:"-"`
 }
 
 func (m *WebhookExecution) ToDTO() *dto.WebhookExecution {

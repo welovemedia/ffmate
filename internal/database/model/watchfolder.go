@@ -6,23 +6,23 @@ import (
 )
 
 type Watchfolder struct {
-	Filter       *dto.WatchfolderFilter
-	DeletedAt    gorm.DeletedAt `gorm:"index"`
-	Error        string
-	Preset       string
-	UUID         string
-	Name         string
-	Description  string
-	Path         string
-	Interval     int
-	GrowthChecks int
-	ID           uint  `gorm:"primarykey"`
-	UpdatedAt    int64 `gorm:"autoUpdateTime:milli"`
-	LastRun      int64
-	CreatedAt    int64 `gorm:"autoCreateTime:milli"`
-	LastCheck    int64
-	Labels       []Label `gorm:"many2many:watchfolder_labels;"`
-	Suspended    bool
+	Filter       *dto.WatchfolderFilter `json:"filter"`
+	DeletedAt    gorm.DeletedAt         `gorm:"index" json:"-"`
+	Error        string                 `json:"error"`
+	Preset       string                 `json:"preset"`
+	UUID         string                 `json:"uuid"`
+	Name         string                 `json:"name"`
+	Description  string                 `json:"description"`
+	Path         string                 `json:"path"`
+	Interval     int                    `json:"interval"`
+	GrowthChecks int                    `json:"growthChecks"`
+	ID           uint                   `gorm:"primarykey" json:"-"`
+	UpdatedAt    int64                  `gorm:"autoUpdateTime:milli" json:"updatedAt"`
+	LastRun      int64                  `json:"lastRun"`
+	CreatedAt    int64                  `gorm:"autoCreateTime:milli" json:"createdAt"`
+	LastCheck    int64                  `json:"lastCheck"`
+	Labels       []Label                `gorm:"many2many:watchfolder_labels;" json:"labels"`
+	Suspended    bool                   `json:"suspended"`
 }
 
 func (m *Watchfolder) ToDTO() *dto.Watchfolder {
