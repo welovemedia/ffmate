@@ -23,15 +23,21 @@ FFmate fits custom media processing pipelines, transcoding inside existing syste
 
 ## Core features
 
-- **REST API** – Submit and manage FFmpeg tasks programmatically
-- **Web UI** – Monitor and control tasks in real time, no terminal required
-- **Cluster Support** – Run multiple FFmate instances that share one PostgreSQL database for scaling and redundancy
-- **Watchfolders** – Automatically process files dropped into a directory
-- **Presets** – Built-in presets for common transcoding jobs, plus your own
-- **Webhooks** – Get real-time notifications for task events
-- **Wildcards** – Build output file names and folder structures from the input file, the date and other values
-- **Pre/Post Processing** – Run custom scripts before or after each task
-- **Built-in Queue** – Runs tasks by priority, with a limit on how many run at the same time
+- **REST API** – Create and control tasks, presets, watchfolders and webhooks from any app or script
+- **Queueing System** – Submit as many tasks as you like; they wait in a queue and run by priority, with a limit on how many run at the same time
+- **MCP Server** – Let AI agents control FFmate end to end
+- **Cluster Support** – Run multiple FFmate instances on different machines, even in different locations, that share one PostgreSQL database for scaling and redundancy
+- **Labels** – Decide which cluster instances take which tasks, for example only those with a GPU
+- **Automatic Retries** – Set how many times a failed task is retried
+- **Wildcards** – Insert file names, dates, metadata and more into commands, file paths and scripts
+- **Webhook Notifications** – Get real-time updates when a task, batch, preset or watchfolder changes, so external workflows can react
+- **Watchfolders** – Detect and process new files automatically as they appear in a directory
+- **Pre/Post Processing** – Run custom commands or scripts before and after transcoding
+- **Preconfigured Presets** – 20 ready-to-use presets for common workflows, plus your own
+- **Web UI** – Follow tasks live, manage presets, watchfolders and webhooks, see every instance and read logs in the browser
+- **Monitoring** – Health endpoint to check each instance is up and ready, plus core metrics for Prometheus
+- **API Keys** – Give each app, script or AI agent its own key with `read` or `write` access
+- **Runs Everywhere** – Windows, macOS, Linux and Docker
 
 ## Documentation
 
@@ -47,12 +53,12 @@ The documentation covers the API, the Web UI and real-world examples: [https://d
 
 To build from source, you also need:
 
-*   Go 1.26.5 or newer.
+*   Go 1.27.4 or newer.
 *   Node.js and pnpm, to build the Web UI.
 
 ### Installation and setup
 
-There are two options.
+There are three options.
 
 1.  Use a pre-compiled binary:
     *   Download the archive for your system from [GitHub Releases](https://github.com/welovemedia/ffmate/releases), for example `ffmate_Linux_x86_64.tar.gz`. Windows archives are `.zip`.
@@ -79,14 +85,32 @@ There are two options.
         ./ffmate server --debug="debug:*"
         ```
 
-The API is available at `http://localhost:3000/api/v1` and the Web UI at `http://localhost:3000/ui`.
+3.  Use the Docker image (Alpine with FFmpeg, bash, jq and curl; on amd64 it also includes the Intel media driver for hardware HEVC):
+    ```bash
+    docker run -p 3000:3000 -v ffmate-db:/app/db ghcr.io/welovemedia/ffmate
+    ```
+    Configure the container with the `PORT`, `DATABASE`, `MAX_CONCURRENT_TASKS`, `IDENTIFIER` and `DEBUGO` environment variables.
+
+The API is available at `http://localhost:3000/api/v1` and the Web UI at `http://localhost:3000/ui`. Swagger is at `/swagger`, the health check at `/health` and Prometheus metrics at `/metrics`.
+
+Useful `server` flags (see `./ffmate server --help` for all):
+
+*   `--database`: path to the SQLite file (default `~/.ffmate/db.sqlite`), or a `postgresql://` URI to run in cluster mode.
+*   `--port`, `--host`: where to listen (default `0.0.0.0:3000`).
+*   `--max-concurrent-tasks`: how many tasks run at the same time (default `3`).
+*   `--labels`: comma-separated labels for this instance, used to route tasks in a cluster.
+*   `--basic-auth`: enable authentication in the form `username:password`. API keys are managed under `/api/v1/apikeys` with these credentials.
+*   `--ffmpeg`: path to the FFmpeg binary, if it is not in `$PATH`.
+
+To let AI agents control a running instance, start the MCP server with `./ffmate mcp stdio --server http://localhost:3000` or `./ffmate mcp http --server http://localhost:3000` (listens on `127.0.0.1:3001`). Each release also ships an `.mcpb` bundle for MCP clients that support it.
 
 ### Extension points
 
-*   Integrating with an existing application: submit tasks with `/api/v1/tasks` and use `/api/v1/webhooks` to get status updates back.
+*   Integrating with an existing application: submit tasks with `/api/v1/tasks` (or several at once with `/api/v1/batches`) and use `/api/v1/webhooks` to get status updates back. Give each integration its own API key with `read` or `write` access.
 *   Custom logic around transcoding: set `scriptPath` and `sidecarPath` inside `preProcessing` or `postProcessing` in task and preset requests.
-*   Custom dashboard or UI: the Web UI only uses the public REST API and a WebSocket at `/api/v1/ws`. The WebSocket sends live updates for tasks, presets, watchfolders, webhooks, FFmate instances and logs.
+*   Custom dashboard or UI: the Web UI only uses the public REST API and a WebSocket at `/api/v1/ws`. The WebSocket sends live updates for tasks, presets, watchfolders, webhooks and their executions, settings, FFmate instances and logs.
 *   Ingestion workflows: create watchfolders with `/api/v1/watchfolders` and presets that run the custom processing.
+*   AI agents: `ffmate mcp` exposes the REST API as MCP tools, so agents can queue and monitor tasks and manage presets, watchfolders, webhooks and settings.
 
 ## Internals and code structure
 
@@ -96,6 +120,8 @@ FFmate is a Go application.
 graph TD
     %% ─── UI & API ─────────────────────────
     YourApp["Your Application / Script"] -- REST API --> REST_API["FFmate REST API (Goyave)"]
+    Agent["AI Agent"] -- MCP --> MCPServer["ffmate mcp (stdio / http)"]
+    MCPServer -- REST API --> REST_API
     WebUI["FFmate Web UI (Nuxt)"] -- REST API / WebSockets --> REST_API
 
     %% ─── Services (single row) ───────────
@@ -129,6 +155,7 @@ graph TD
 
     %% ─── Styling ───────────
     style YourApp fill:#e6ffe6,stroke:#009933,stroke-width:1.5px,color:#000;
+    style Agent fill:#e6ffe6,stroke:#009933,stroke-width:1.5px,color:#000;
     style YourAppWebhook fill:#e6ffe6,stroke:#009933,stroke-width:1.5px,color:#000;
     classDef ui     fill:#99d6ff,stroke:#2060a0,stroke-width:1.2px,color:#000000;
     classDef api    fill:#b3e0ff,stroke:#2060a0,stroke-width:1.2px,color:#000000;
@@ -141,19 +168,22 @@ graph TD
 Repository layout:
 
 *   `main.go` sets the version and starts the CLI.
-*   `cmd/` holds the CLI commands (`server`, `update`, `version`), built with Cobra.
+*   `cmd/` holds the CLI commands (`server`, `mcp`, `update`, `version`), built with Cobra.
 *   `internal/` holds the application code. Other projects cannot import it.
     *   `controller/` has the HTTP handlers (Goyave) and the API routes, one package per feature. It also serves the Web UI, Swagger, health, metrics and the WebSocket.
-    *   `service/` has the logic for each feature: tasks, presets, watchfolders, webhooks, clients, settings, updates, telemetry and the WebSocket. The task queue is in `service/task`, the `ffmpeg` wrapper in `service/ffmpeg`.
+    *   `service/` has the logic for each feature: tasks, presets, watchfolders, webhooks, API keys, clients, settings, updates, telemetry, the system tray and the WebSocket. The task queue is in `service/task`, the `ffmpeg` wrapper in `service/ffmpeg`.
     *   `dto/` has the data transfer objects.
     *   `database/` has the GORM models (`model/`) and the repositories (`repository/`).
     *   `middleware/` has the middleware used by Goyave.
+    *   `mcpserver/` has the MCP server behind `ffmate mcp`, which forwards tool calls to a running instance's REST API.
     *   `metrics/` has the Prometheus metrics served at `/metrics`.
     *   `cfg/`, `debug/`, `validate/` and `exception/` have configuration, debug logging, request validation and error handling.
     *   `dialect/` registers the SQLite driver (pure Go, no CGO).
     *   `docs/` has the generated Swagger documentation.
 *   `ui/` is the [ffmate-ui](https://github.com/welovemedia/ffmate-ui) submodule. `make build+frontend` copies its build into `internal/controller/ui/ui-build/`, which is embedded in the binary.
 *   `testsuite/` has the integration tests.
+*   `mcpb/` has the manifest and build script for the `.mcpb` MCP bundle that is published with each release.
+*   `Dockerfile` and `.goreleaser.yaml` build the Docker image and the release archives.
 *   `go.mod` and `go.sum` are the Go module files.
 
 Good places to start:
