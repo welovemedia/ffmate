@@ -34,6 +34,10 @@ RUN set -eux; \
     apk add --no-cache jellyfin-ffmpeg
 
 RUN set -eux; \
+    echo "Installing intel-media-driver (HEVC support):"; \
+    apk add --no-cache intel-media-driver
+
+RUN set -eux; \
     echo "jellyfin-ffmpeg directory:"; \
     ls -la /usr/lib/jellyfin-ffmpeg
 
