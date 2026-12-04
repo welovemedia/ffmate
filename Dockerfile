@@ -1,4 +1,4 @@
-FROM alpine:3.24.1
+FROM alpine:3.25.0
 
 LABEL org.opencontainers.image.source="https://github.com/welovemedia/ffmate"
 LABEL org.opencontainers.image.description="FFmate is a modern and powerful automation layer built on top of FFmpeg — designed to make video and audio transcoding simpler, smarter, and easier to integrate."
