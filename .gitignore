@@ -13,3 +13,4 @@ _app
 coverage.txt
 edith.yaml
 .claude
+backup.json
