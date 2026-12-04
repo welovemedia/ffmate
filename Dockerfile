@@ -34,6 +34,13 @@ RUN set -eux; \
     apk add --no-cache jellyfin-ffmpeg
 
 RUN set -eux; \
+    if [ "$(apk --print-arch)" = "x86_64" ]; then \
+        apk add --no-cache intel-media-driver; \
+    else \
+        echo "Skipping Intel media driver on $(apk --print-arch)"; \
+    fi
+
+RUN set -eux; \
     echo "jellyfin-ffmpeg directory:"; \
     ls -la /usr/lib/jellyfin-ffmpeg
 
