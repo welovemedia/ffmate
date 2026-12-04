@@ -5,6 +5,7 @@ import (
 
 	"github.com/welovemedia/ffmate/v2/internal/controller"
 	"github.com/welovemedia/ffmate/v2/internal/database/repository"
+	"github.com/welovemedia/ffmate/v2/internal/metrics"
 	"github.com/welovemedia/ffmate/v2/internal/middleware"
 	"github.com/welovemedia/ffmate/v2/internal/service"
 	apiKeyService "github.com/welovemedia/ffmate/v2/internal/service/apikey"
@@ -26,6 +27,7 @@ import (
 // Optional routes are registered additionally (e.g. test-only routes).
 func InitServer(t *testing.T, routes ...func(router *goyave.Router)) *testutil.TestServer {
 	server := testserver.New(t)
+	metrics.Setup(server.DB(), server.Config().GetString("app.version"))
 
 	// setup repositories
 	presetRepository := (&repository.Preset{DB: server.DB()}).Setup()

@@ -7,14 +7,14 @@ import (
 )
 
 type APIKey struct {
-	CreatedAt time.Time
-	UpdatedAt time.Time
-	UUID      string `gorm:"uniqueIndex"`
-	Name      string
-	Access    dto.APIKeyAccess
-	Prefix    string
-	KeyHash   string `gorm:"uniqueIndex"` // sha256 (hex) of the plain key, the plain key is never stored
-	ID        uint   `gorm:"primarykey"`
+	CreatedAt time.Time        `json:"createdAt"`
+	UpdatedAt time.Time        `json:"updatedAt"`
+	UUID      string           `gorm:"uniqueIndex" json:"uuid"`
+	Name      string           `json:"name"`
+	Access    dto.APIKeyAccess `json:"access"`
+	Prefix    string           `json:"prefix"`
+	KeyHash   string           `gorm:"uniqueIndex" json:"keyHash"` // sha256 (hex) of the plain key, the plain key is never stored
+	ID        uint             `gorm:"primarykey" json:"-"`
 }
 
 func (m *APIKey) ToDTO() *dto.APIKey {

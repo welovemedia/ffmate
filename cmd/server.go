@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -35,11 +36,7 @@ func init() {
 	serverCmd.Flags().String("ffmpeg", "", "path to ffmpeg binary")
 	serverCmd.Flags().String("host", "0.0.0.0", "the host to bind to")
 	serverCmd.Flags().Uint("port", 3000, "the port to listen to")
-	if runtime.GOOS == "windows" {
-		serverCmd.Flags().String("database", "%APPDATA%\\ffmate\\db.sql", "the path do the database")
-	} else {
-		serverCmd.Flags().String("database", "~/.ffmate/db.sqlite", "the path do the database")
-	}
+	serverCmd.Flags().String("database", defaultDatabase(), "the path to the database")
 	serverCmd.Flags().Uint("max-concurrent-tasks", 3, "define maximum concurrent running tasks")
 	serverCmd.Flags().Bool("send-telemetry", true, "enable sending anonymous telemetry data")
 	serverCmd.Flags().Bool("no-ui", false, "do not open the ui in the browser")
@@ -61,21 +58,12 @@ func init() {
 
 func server(_ *cobra.Command, _ []string) {
 	// resolve database paths if needed
-	dbPath := viper.GetString("database")
-	if !strings.HasPrefix(dbPath, "postgresql://") && !strings.Contains(dbPath, ":memory:") {
-		if strings.HasPrefix(dbPath, "~") {
-			dbPath = filepath.Join(os.Getenv("HOME"), dbPath[1:])
-		}
-		if strings.HasPrefix(dbPath, "%APPDATA%") {
-			dbPath = strings.ReplaceAll(dbPath, "%APPDATA%", os.Getenv("APPDATA"))
-		}
-		if err := os.MkdirAll(filepath.Dir(dbPath), os.ModePerm); err != nil {
-			debug.Log.Error("failed to create database folder (path: %s): %v", filepath.Dir(dbPath), err)
-			os.Exit(1)
-		} else {
-			viper.Set("database", dbPath)
-		}
+	dbPath, err := resolveDatabase(viper.GetString("database"))
+	if err != nil {
+		debug.Log.Error("%v", err)
+		os.Exit(1)
 	}
+	viper.Set("database", dbPath)
 
 	setupConfig()
 
@@ -83,6 +71,36 @@ func server(_ *cobra.Command, _ []string) {
 	internal.Init(goyave.Options{
 		Config: setupGoyaveConfig(),
 	})
+}
+
+// defaultDatabase returns the default (sqlite) database path of the current os
+func defaultDatabase() string {
+	if runtime.GOOS == "windows" {
+		return "%APPDATA%\\ffmate\\db.sql"
+	}
+	return "~/.ffmate/db.sqlite"
+}
+
+// isSQLite reports whether the database is a sqlite file (as opposed to postgres or an in-memory database)
+func isSQLite(database string) bool {
+	return !strings.HasPrefix(database, "postgresql://") && !strings.Contains(database, ":memory:")
+}
+
+// resolveDatabase expands the home / appdata prefix of a sqlite database path and creates its folder
+func resolveDatabase(dbPath string) (string, error) {
+	if !isSQLite(dbPath) {
+		return dbPath, nil
+	}
+	if strings.HasPrefix(dbPath, "~") {
+		dbPath = filepath.Join(os.Getenv("HOME"), dbPath[1:])
+	}
+	if strings.HasPrefix(dbPath, "%APPDATA%") {
+		dbPath = strings.ReplaceAll(dbPath, "%APPDATA%", os.Getenv("APPDATA"))
+	}
+	if err := os.MkdirAll(filepath.Dir(dbPath), os.ModePerm); err != nil {
+		return "", fmt.Errorf("failed to create database folder (path: %s): %w", filepath.Dir(dbPath), err)
+	}
+	return dbPath, nil
 }
 
 func setupConfig() {

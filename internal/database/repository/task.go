@@ -168,9 +168,12 @@ func (r *Task) FailRunningTasksForStartingClient(identifier string) ([]model.Tas
 	return r.failActiveTasks("client_identifier = ?", identifier)
 }
 
-// FailRunningTasksForOfflineClients fails all active tasks of clients that have not been seen for >= 60s
+// ClientOfflineAfter is the duration after which a client that has not been seen is considered offline
+const ClientOfflineAfter = 60 * time.Second
+
+// FailRunningTasksForOfflineClients fails all active tasks of clients that have not been seen for >= ClientOfflineAfter
 func (r *Task) FailRunningTasksForOfflineClients() ([]model.Task, error) {
-	threshold := time.Now().Add(-60 * time.Second).UnixMilli()
+	threshold := time.Now().Add(-ClientOfflineAfter).UnixMilli()
 	return r.failActiveTasks("client_identifier IN (SELECT identifier FROM client WHERE last_seen < ?)", threshold)
 }
 

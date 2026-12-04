@@ -1,4 +1,4 @@
-FROM alpine:3.24.1
+FROM alpine:3.25.0
 
 LABEL org.opencontainers.image.source="https://github.com/welovemedia/ffmate"
 LABEL org.opencontainers.image.description="FFmate is a modern and powerful automation layer built on top of FFmpeg — designed to make video and audio transcoding simpler, smarter, and easier to integrate."
@@ -32,6 +32,13 @@ RUN set -eux; \
 RUN set -eux; \
     echo "Installing jellyfin-ffmpeg:"; \
     apk add --no-cache jellyfin-ffmpeg
+
+RUN set -eux; \
+    if [ "$(apk --print-arch)" = "x86_64" ]; then \
+        apk add --no-cache intel-media-driver; \
+    else \
+        echo "Skipping Intel media driver on $(apk --print-arch)"; \
+    fi
 
 RUN set -eux; \
     echo "jellyfin-ffmpeg directory:"; \

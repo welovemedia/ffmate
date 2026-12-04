@@ -12,6 +12,7 @@ import (
 	"github.com/welovemedia/ffmate/v2/internal/controller"
 	"github.com/welovemedia/ffmate/v2/internal/database/repository"
 	"github.com/welovemedia/ffmate/v2/internal/debug"
+	"github.com/welovemedia/ffmate/v2/internal/metrics"
 	"github.com/welovemedia/ffmate/v2/internal/middleware"
 	"github.com/welovemedia/ffmate/v2/internal/service"
 	"github.com/welovemedia/ffmate/v2/internal/service/apikey"
@@ -88,6 +89,9 @@ func Init(options goyave.Options) {
 	settingRepository := (&repository.Settings{DB: server.DB()}).Setup()
 	clientRepository := (&repository.Client{DB: server.DB()}).Setup()
 	apiKeyRepository := (&repository.APIKey{DB: server.DB()}).Setup()
+
+	// provide database (pool stats, cluster state) and version (ffmate_info) to the metrics
+	metrics.Setup(server.DB(), server.Config().GetString("app.version"))
 
 	// setup and register services
 	telemetrySvc := telemetry.NewService(server.Config(), server.DB())

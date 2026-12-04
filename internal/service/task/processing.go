@@ -100,7 +100,7 @@ func (s *Service) executeFFmpeg(task *model.Task) error {
 	// check for ffmpeg related errors
 	if err != nil {
 		debug.Task.Debug("finished processing with error (uuid: %s): %v", task.UUID, err)
-		s.failTask(task, err)
+		s.failTask(task, metrics.StageFFmpeg, err)
 		return err
 	}
 
@@ -118,9 +118,18 @@ func (s *Service) runPostProcessing(task *model.Task) error {
 func (s *Service) finalizeTask(task *model.Task) {
 	task.FinishedAt = time.Now().UnixMilli()
 	task.Status = dto.DoneSuccessful
-	if _, err := s.updateRunningTask(task); err != nil {
+	t, err := s.updateRunningTask(task)
+	if err != nil {
 		debug.Log.Error("failed to save task (uuid: %s)", task.UUID)
+		return
 	}
+	// nothing written: canceled (counted by Cancel()) or deleted in the meantime
+	if t == nil {
+		observeTaskDuration(task, metrics.ResultCanceled)
+		return
+	}
+	metrics.TasksFinished.WithLabelValues(metrics.ResultSuccess).Inc()
+	observeTaskDuration(task, metrics.ResultSuccess)
 	debug.Task.Info("task successful (uuid: %s)", task.UUID)
 }
 
@@ -129,7 +138,35 @@ func (s *Service) prePostProcessTask(task *model.Task, processor *dto.PrePostPro
 		return nil
 	}
 
-	s.trackProcessingMetrics(processor, processorType)
+	trackLegacyProcessingMetrics(processor, processorType)
+
+	start := time.Now()
+	err := s.runProcessing(task, processor, processorType)
+
+	result := metrics.ResultSuccess
+	if err != nil {
+		result = metrics.ResultError
+	}
+	metrics.ProcessingRuns.WithLabelValues(processorType, result).Inc()
+	metrics.ProcessingDuration.WithLabelValues(processorType).Observe(time.Since(start).Seconds())
+
+	return err
+}
+
+// trackLegacyProcessingMetrics feeds the historic telemetry series "task.preProcessing" / "task.postProcessing"
+// (labels: whether sidecarPath / scriptPath are set but empty)
+func trackLegacyProcessingMetrics(processor *dto.PrePostProcessing, processorType string) {
+	sidecarEmpty := strconv.FormatBool(processor.SidecarPath != nil && processor.SidecarPath.Raw == "")
+	scriptEmpty := strconv.FormatBool(processor.ScriptPath != nil && processor.ScriptPath.Raw == "")
+
+	vec := metrics.LegacyPreProcessing
+	if processorType == metrics.ProcessingPost {
+		vec = metrics.LegacyPostProcessing
+	}
+	vec.WithLabelValues(sidecarEmpty, scriptEmpty).Inc()
+}
+
+func (s *Service) runProcessing(task *model.Task, processor *dto.PrePostProcessing, processorType string) error {
 	s.initializeProcessing(task, processor, processorType)
 
 	if err := s.handleSidecar(task, processor); err != nil {
@@ -145,17 +182,6 @@ func (s *Service) prePostProcessTask(task *model.Task, processor *dto.PrePostPro
 	}
 
 	return s.finalizeProcessing(processor, processorType, task)
-}
-
-func (s *Service) trackProcessingMetrics(processor *dto.PrePostProcessing, processorType string) {
-	sidecarEmpty := strconv.FormatBool(processor.SidecarPath != nil && processor.SidecarPath.Raw == "")
-	scriptEmpty := strconv.FormatBool(processor.ScriptPath != nil && processor.ScriptPath.Raw == "")
-
-	metricName := "task.preProcessing"
-	if processorType == "post" {
-		metricName = "task.postProcessing"
-	}
-	metrics.GaugeVec(metricName).WithLabelValues(sidecarEmpty, scriptEmpty).Inc()
 }
 
 func (s *Service) initializeProcessing(task *model.Task, processor *dto.PrePostProcessing, processorType string) {
@@ -231,11 +257,14 @@ func (s *Service) handleScriptExecution(task *model.Task, processor *dto.PrePost
 
 	if err := cmd.Start(); err != nil {
 		// the script could not be started at all (e.g. not found, not executable)
+		metrics.ProcessingExitCodes.WithLabelValues(processorType, "-1").Inc()
 		processor.Error = fmt.Sprintf("failed to start script: %v", err)
 		debug.Task.Debug("script failed to start (uuid: %s): %v", task.UUID, err)
 		return nil
 	}
-	if err := cmd.Wait(); err != nil {
+	err = cmd.Wait()
+	metrics.ProcessingExitCodes.WithLabelValues(processorType, strconv.Itoa(cmd.ProcessState.ExitCode())).Inc()
+	if err != nil {
 		msg := stderr.String()
 		if strings.TrimSpace(msg) == "" {
 			msg = err.Error() // no stderr output, use the process error (e.g. killed by signal)
