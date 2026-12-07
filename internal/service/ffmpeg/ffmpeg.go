@@ -102,7 +102,7 @@ func (s *Service) Execute(request *ExecutionRequest) error {
 				mediaTime = t
 			}
 			if progress := s.parseFFmpegOutput(line, duration); progress != nil {
-				p := math.Min(100, math.Round((progress.Time/duration*100)*100)/100)
+				p := calculateProgress(progress.Time, duration)
 				debug.FFmpeg.Debug("progress: %f %+v (uuid: %s)", p, progress, request.Task.UUID)
 				remainingTime, err := progress.EstimateRemainingTime(duration)
 				if err != nil {
@@ -191,13 +191,30 @@ func splitCommandChain(command string, windows bool) ([]string, error) {
 	return parts, nil
 }
 
+func calculateProgress(currentTime, duration float64) float64 {
+	if duration <= 0 || math.IsNaN(duration) || math.IsInf(duration, 0) ||
+		currentTime <= 0 || math.IsNaN(currentTime) || math.IsInf(currentTime, 0) {
+		return 0
+	}
+	return math.Min(100, math.Round((currentTime/duration*100)*100)/100)
+}
+
 // EstimateRemainingTime calculates the estimated remaining time based on the current progress and speed.
 func (p *FFmpegProgress) EstimateRemainingTime(duration float64) (float64, error) {
+	if duration <= 0 || math.IsNaN(duration) || math.IsInf(duration, 0) {
+		return 0, fmt.Errorf("invalid duration: %v", duration)
+	}
 	speed, err := p.parseSpeed(p.Speed)
 	if err != nil {
 		return 0, err
 	}
+	if speed <= 0 || math.IsNaN(speed) || math.IsInf(speed, 0) {
+		return 0, fmt.Errorf("invalid speed: %v", speed)
+	}
 	remainingTime := (duration - p.Time) / speed
+	if remainingTime < 0 {
+		remainingTime = 0
+	}
 	return math.Round(remainingTime), nil
 }
 
