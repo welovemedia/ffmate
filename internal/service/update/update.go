@@ -7,17 +7,15 @@ import (
 	"strings"
 
 	"github.com/sanbornm/go-selfupdate/selfupdate"
-	"github.com/spf13/viper"
 	"github.com/welovemedia/ffmate/v2/internal/debug"
 	"github.com/welovemedia/ffmate/v2/internal/service"
 )
 
 var updater = &selfupdate.Updater{
-	CurrentVersion: viper.GetString("app.version"),
-	ApiURL:         "https://earth.ffmate.io/_update/",
-	BinURL:         "https://earth.ffmate.io/_update/",
-	ForceCheck:     true,
-	CmdName:        "ffmate",
+	ApiURL:     "https://earth.ffmate.io/_update/",
+	BinURL:     "https://earth.ffmate.io/_update/",
+	ForceCheck: true,
+	CmdName:    "ffmate",
 }
 
 type Service struct {
@@ -25,6 +23,8 @@ type Service struct {
 }
 
 func NewService(version string) *Service {
+	// set here rather than at package init, where app.version is not yet populated
+	updater.CurrentVersion = version
 	return &Service{
 		version: version,
 	}

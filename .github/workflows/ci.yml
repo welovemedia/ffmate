@@ -105,6 +105,15 @@ jobs:
           fetch-depth: 0
           submodules: recursive
 
+      # .version is embedded into the binary (main.go) and is the single source of
+      # truth for the version the binary reports, so hydrate it from the tag (without the leading "v")
+      - name: Hydrate .version from tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "${GITHUB_REF_NAME#v}" > .version
+          echo "Version: $(cat .version)"
+
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
@@ -135,7 +144,7 @@ jobs:
         run: make swagger
 
       - name: Hide git changes to the goreleaser
-        run: git update-index --assume-unchanged ./internal/controller/ui/ui-build/index.html ./internal/docs/docs.go
+        run: git update-index --assume-unchanged ./internal/controller/ui/ui-build/index.html ./internal/docs/docs.go ./.version
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v4
@@ -192,7 +201,8 @@ jobs:
           rm -rf _update
           mkdir -p _update
 
-          VERSION="${GITHUB_REF_NAME}"
+          # must match the embedded .version, otherwise the update check never considers itself up to date
+          VERSION="$(cat .version)"
 
           ${GOPATH:-$HOME/go}/bin/go-selfupdate \
             -o=_update/ffmate \
