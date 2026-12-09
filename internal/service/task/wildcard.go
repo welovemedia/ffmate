@@ -37,6 +37,8 @@ func (s *Service) wildcardReplacerCommand(input string, inputFile string, output
 	return s.replaceWildcards(input, inputFile, outputFile, source, metadata, true)
 }
 
+var wildcardPattern = regexp.MustCompile(`\$\{([^}]+)\}`)
+
 func (s *Service) replaceWildcards(input string, inputFile string, outputFile string, source dto.TaskSource, metadata *dto.MetadataMap, quote bool) string {
 	// q quotes file-path wildcards only when the result is a command line that
 	// gets re-parsed into argv; for a plain resolved value it returns v unchanged.
@@ -47,63 +49,73 @@ func (s *Service) replaceWildcards(input string, inputFile string, outputFile st
 		return v
 	}
 
-	input = strings.ReplaceAll(input, "${INPUT_FILE}", q(inputFile))
-	input = strings.ReplaceAll(input, "${OUTPUT_FILE}", q(outputFile))
+	now := time.Now()
+	_, week := now.ISOWeek()
+	inputBase := filepath.Base(inputFile)
+	outputBase := filepath.Base(outputFile)
+	inputExt := filepath.Ext(inputBase)
+	outputExt := filepath.Ext(outputBase)
 
-	input = strings.ReplaceAll(input, "${INPUT_FILE_BASE}", q(filepath.Base(inputFile)))
-	input = strings.ReplaceAll(input, "${OUTPUT_FILE_BASE}", q(filepath.Base(outputFile)))
-	input = strings.ReplaceAll(input, "${INPUT_FILE_EXTENSION}", q(filepath.Ext(filepath.Base(inputFile))))
-	input = strings.ReplaceAll(input, "${OUTPUT_FILE_EXTENSION}", q(filepath.Ext(filepath.Base(outputFile))))
-	input = strings.ReplaceAll(input, "${INPUT_FILE_BASENAME}", q(strings.TrimSuffix(filepath.Base(inputFile), filepath.Ext(filepath.Base(inputFile)))))
-	input = strings.ReplaceAll(input, "${OUTPUT_FILE_BASENAME}", q(strings.TrimSuffix(filepath.Base(outputFile), filepath.Ext(filepath.Base(outputFile)))))
-	input = strings.ReplaceAll(input, "${INPUT_FILE_DIR}", q(filepath.Dir(inputFile)))
-	input = strings.ReplaceAll(input, "${OUTPUT_FILE_DIR}", q(filepath.Dir(outputFile)))
+	values := map[string]string{
+		"INPUT_FILE":            q(inputFile),
+		"OUTPUT_FILE":           q(outputFile),
+		"INPUT_FILE_BASE":       q(inputBase),
+		"OUTPUT_FILE_BASE":      q(outputBase),
+		"INPUT_FILE_EXTENSION":  q(inputExt),
+		"OUTPUT_FILE_EXTENSION": q(outputExt),
+		"INPUT_FILE_BASENAME":   q(strings.TrimSuffix(inputBase, inputExt)),
+		"OUTPUT_FILE_BASENAME":  q(strings.TrimSuffix(outputBase, outputExt)),
+		"INPUT_FILE_DIR":        q(filepath.Dir(inputFile)),
+		"OUTPUT_FILE_DIR":       q(filepath.Dir(outputFile)),
 
-	input = strings.ReplaceAll(input, "${DATE_YEAR}", time.Now().Format("2006"))
-	input = strings.ReplaceAll(input, "${DATE_SHORTYEAR}", time.Now().Format("06"))
-	input = strings.ReplaceAll(input, "${DATE_MONTH}", time.Now().Format("01"))
-	input = strings.ReplaceAll(input, "${DATE_DAY}", time.Now().Format("02"))
+		"DATE_YEAR":      now.Format("2006"),
+		"DATE_SHORTYEAR": now.Format("06"),
+		"DATE_MONTH":     now.Format("01"),
+		"DATE_DAY":       now.Format("02"),
+		"DATE_WEEK":      strconv.Itoa(week),
 
-	_, week := time.Now().ISOWeek()
-	input = strings.ReplaceAll(input, "${DATE_WEEK}", strconv.Itoa(week))
+		"TIME_HOUR":   now.Format("15"),
+		"TIME_MINUTE": now.Format("04"),
+		"TIME_SECOND": now.Format("05"),
 
-	input = strings.ReplaceAll(input, "${TIME_HOUR}", time.Now().Format("15"))
-	input = strings.ReplaceAll(input, "${TIME_MINUTE}", time.Now().Format("04"))
-	input = strings.ReplaceAll(input, "${TIME_SECOND}", time.Now().Format("05"))
+		"TIMESTAMP_SECONDS":      strconv.FormatInt(now.Unix(), 10),
+		"TIMESTAMP_MILLISECONDS": strconv.FormatInt(now.UnixMilli(), 10),
+		"TIMESTAMP_MICROSECONDS": strconv.FormatInt(now.UnixMicro(), 10),
+		"TIMESTAMP_NANOSECONDS":  strconv.FormatInt(now.UnixNano(), 10),
 
-	input = strings.ReplaceAll(input, "${TIMESTAMP_SECONDS}", strconv.FormatInt(time.Now().Unix(), 10))
-	input = strings.ReplaceAll(input, "${TIMESTAMP_MILLISECONDS}", strconv.FormatInt(time.Now().UnixMilli(), 10))
-	input = strings.ReplaceAll(input, "${TIMESTAMP_MICROSECONDS}", strconv.FormatInt(time.Now().UnixMicro(), 10))
-	input = strings.ReplaceAll(input, "${TIMESTAMP_NANOSECONDS}", strconv.FormatInt(time.Now().UnixNano(), 10))
+		"OS_NAME": runtime.GOOS,
+		"OS_ARCH": runtime.GOARCH,
+		"SOURCE":  string(source),
+		"UUID":    uuid.NewString(),
+		"FFMPEG":  q(cfg.GetString("ffmate.ffmpeg")),
+	}
 
-	input = strings.ReplaceAll(input, "${OS_NAME}", runtime.GOOS)
-	input = strings.ReplaceAll(input, "${OS_ARCH}", runtime.GOARCH)
-
-	input = strings.ReplaceAll(input, "${SOURCE}", string(source))
-
-	input = strings.ReplaceAll(input, "${UUID}", uuid.NewString())
-
-	input = strings.ReplaceAll(input, "${FFMPEG}", q(cfg.GetString("ffmate.ffmpeg")))
-
-	// handle metadata wildcard
+	var metadataJSONStr string
+	hasMetadata := false
 	if metadata != nil {
-		metadataJSON, err := json.Marshal(metadata)
+		if metadataJSON, err := json.Marshal(metadata); err == nil {
+			metadataJSONStr = string(metadataJSON)
+			hasMetadata = true
+		}
+	}
 
-		if err == nil {
-			jsonStr := string(metadataJSON)
-			re := regexp.MustCompile(`\$\{METADATA_([^}]+)\}`)
-			input = re.ReplaceAllStringFunc(input, func(match string) string {
-				path := re.FindStringSubmatch(match)[1]
-				val := gjson.Get(jsonStr, path)
+	return wildcardPattern.ReplaceAllStringFunc(input, func(match string) string {
+		key := match[2 : len(match)-1]
+		if v, ok := values[key]; ok {
+			return v
+		}
+		if hasMetadata && strings.HasPrefix(key, "METADATA_") {
+			path := strings.TrimPrefix(key, "METADATA_")
+			if path != "" {
+				val := gjson.Get(metadataJSONStr, path)
 				if val.Exists() {
 					return val.String()
 				}
 				return ""
-			})
+			}
 		}
-	}
-
-	return input
+		return match
+	})
 }
 
 // quoteArg renders v as a single token for the shell-style command parsers used
