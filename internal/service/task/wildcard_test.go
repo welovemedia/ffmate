@@ -159,3 +159,27 @@ func TestWildcardReplacerNoDoubleQuoteMultiPass(t *testing.T) {
 		})
 	}
 }
+
+func TestWildcardReplacerSinglePassNoReexpansion(t *testing.T) {
+	cfg.Set("ffmate.ffmpeg", "ffmpeg")
+	s := &Service{}
+	meta := dto.MetadataMap{"tag": "injected -loglevel quiet"}
+
+	inputFile := `/in/${OUTPUT_FILE}_${DATE_YEAR}_${METADATA_tag}.mp4`
+	outputFile := `/out/my clip.mkv`
+
+	gotVal := s.wildcardReplacer("${INPUT_FILE}", inputFile, outputFile, dto.WATCHFOLDER, &meta)
+	if gotVal != inputFile {
+		t.Errorf("wildcardReplacer re-expanded filename: got %q, want %q", gotVal, inputFile)
+	}
+
+	gotCmd := s.wildcardReplacerCommand("-i ${INPUT_FILE} -y ${OUTPUT_FILE}", inputFile, outputFile, dto.WATCHFOLDER, &meta)
+	args, err := shellwords.NewParser().Parse(gotCmd)
+	if err != nil {
+		t.Fatalf("Parse(%q) returned error: %v", gotCmd, err)
+	}
+	want := []string{"-i", inputFile, "-y", outputFile}
+	if !reflect.DeepEqual(args, want) {
+		t.Errorf("wildcardReplacerCommand rendered %q, parsed to %#v, want %#v", gotCmd, args, want)
+	}
+}
