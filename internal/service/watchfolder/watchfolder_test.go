@@ -108,6 +108,34 @@ func TestFilterOutExtension_Include(t *testing.T) {
 
 	assert.False(t, s.filterOutExtension(wf, "/tmp/video.mp4"), "mp4 should NOT be filtered out when included")
 	assert.True(t, s.filterOutExtension(wf, "/tmp/video.mkv"), "mkv should be filtered out when not in include list")
+	assert.True(t, s.filterOutExtension(wf, "/tmp/backup_mp4"), "file ending with mp4 without dot separator should be filtered out")
+	assert.True(t, s.filterOutExtension(wf, "/tmp/clip.fmp4"), "different extension ending with mp4 should be filtered out")
+}
+
+func TestFilterOutExtension_LeadingDotAndCombined(t *testing.T) {
+	s := &Service{}
+
+	excludeDot := &model.Watchfolder{
+		Filter: &dto.WatchfolderFilter{
+			Extensions: &dto.WatchfolderFilterExtensions{
+				Exclude: []string{".mp4"},
+			},
+		},
+	}
+	assert.True(t, s.filterOutExtension(excludeDot, "/tmp/video.mp4"), "leading dot in exclude list should match .mp4")
+
+	combined := &model.Watchfolder{
+		Filter: &dto.WatchfolderFilter{
+			Extensions: &dto.WatchfolderFilterExtensions{
+				Exclude: []string{"tmp"},
+				Include: []string{".mp4", "mkv"},
+			},
+		},
+	}
+	assert.True(t, s.filterOutExtension(combined, "/tmp/file.tmp"), "excluded extension should be filtered out")
+	assert.False(t, s.filterOutExtension(combined, "/tmp/video.mp4"), "included extension with leading dot should pass")
+	assert.False(t, s.filterOutExtension(combined, "/tmp/video.mkv"), "included extension without leading dot should pass")
+	assert.True(t, s.filterOutExtension(combined, "/tmp/video.avi"), "extension not in include list should still be filtered out when exclude list is non-empty")
 }
 
 type testFileInfo struct {
