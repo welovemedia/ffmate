@@ -400,28 +400,29 @@ func (s *Service) shouldProcessFile(path string, info os.FileInfo, fileStates *s
 	return fileState.Attempts >= growthChecks
 }
 
+func matchExtension(path, ext string) bool {
+	ext = strings.TrimPrefix(ext, ".")
+	if ext == "" {
+		return false
+	}
+	return strings.HasSuffix(path, "."+ext)
+}
+
 func (s *Service) filterOutExtension(watchfolder *model.Watchfolder, path string) bool {
 	if watchfolder.Filter != nil && watchfolder.Filter.Extensions != nil {
-		if len(watchfolder.Filter.Extensions.Exclude) > 0 {
-			var exclude = false
-			for _, ext := range watchfolder.Filter.Extensions.Exclude {
-				if strings.HasSuffix(path, "."+ext) {
-					exclude = true
-					break
-				}
+		for _, ext := range watchfolder.Filter.Extensions.Exclude {
+			if matchExtension(path, ext) {
+				return true
 			}
-			return exclude
 		}
 
 		if len(watchfolder.Filter.Extensions.Include) > 0 {
-			var include = true
 			for _, ext := range watchfolder.Filter.Extensions.Include {
-				if strings.HasSuffix(path, ext) {
-					include = false
-					break
+				if matchExtension(path, ext) {
+					return false
 				}
 			}
-			return include
+			return true
 		}
 	}
 	return false
