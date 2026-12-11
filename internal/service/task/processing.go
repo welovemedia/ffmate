@@ -33,7 +33,7 @@ func (s *Service) runPreProcessing(task *model.Task) error {
 // (wildcards like ${UUID} or ${TIMESTAMP_*} would otherwise resolve differently each time).
 func (s *Service) resolveTaskFiles(task *model.Task) {
 	task.InputFile.Resolved = s.wildcardReplacer(task.InputFile.Raw, task.InputFile.Raw, task.OutputFile.Raw, task.Source, task.Metadata)
-	task.OutputFile.Resolved = s.wildcardReplacer(task.OutputFile.Raw, task.InputFile.Raw, task.OutputFile.Raw, task.Source, task.Metadata)
+	task.OutputFile.Resolved = s.wildcardReplacer(task.OutputFile.Raw, task.InputFile.Resolved, task.OutputFile.Raw, task.Source, task.Metadata)
 }
 
 func (s *Service) prepareTaskFiles(task *model.Task) {
@@ -42,7 +42,7 @@ func (s *Service) prepareTaskFiles(task *model.Task) {
 		task.InputFile.Resolved = s.wildcardReplacer(task.InputFile.Raw, task.InputFile.Raw, task.OutputFile.Raw, task.Source, task.Metadata)
 	}
 	if task.OutputFile.Resolved == "" {
-		task.OutputFile.Resolved = s.wildcardReplacer(task.OutputFile.Raw, task.InputFile.Raw, task.OutputFile.Raw, task.Source, task.Metadata)
+		task.OutputFile.Resolved = s.wildcardReplacer(task.OutputFile.Raw, task.InputFile.Resolved, task.OutputFile.Raw, task.Source, task.Metadata)
 	}
 	task.Command.Resolved = s.wildcardReplacerCommand(task.Command.Raw, task.InputFile.Resolved, task.OutputFile.Resolved, task.Source, task.Metadata)
 
