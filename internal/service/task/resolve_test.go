@@ -79,3 +79,26 @@ func TestSidecarChangedOutputFileIsResolvedAgain(t *testing.T) {
 	assert.Contains(t, task.OutputFile.Resolved, "changed-", "output file changed by the sidecar is resolved again")
 	assert.NotContains(t, task.OutputFile.Resolved, "${UUID}")
 }
+
+func TestOutputFileUsesResolvedInputFile(t *testing.T) {
+	cfg.Set("ffmate.ffmpeg", "ffmpeg")
+	dir := t.TempDir()
+	meta := dto.MetadataMap{"clip": "intro"}
+
+	task := &model.Task{
+		InputFile:  &dto.RawResolved{Raw: filepath.Join(dir, "${METADATA_clip}.mp4")},
+		OutputFile: &dto.RawResolved{Raw: filepath.Join(dir, "${INPUT_FILE_BASENAME}.mkv")},
+		Command:    &dto.RawResolved{Raw: "-i ${INPUT_FILE} ${OUTPUT_FILE}"},
+		Metadata:   &meta,
+	}
+	s := &Service{}
+
+	s.resolveTaskFiles(task)
+	assert.Equal(t, filepath.Join(dir, "intro.mp4"), task.InputFile.Resolved)
+	assert.Equal(t, filepath.Join(dir, "intro.mkv"), task.OutputFile.Resolved)
+
+	task.OutputFile.Raw = filepath.Join(dir, "re-${INPUT_FILE_BASENAME}.mkv")
+	task.OutputFile.Resolved = ""
+	s.prepareTaskFiles(task)
+	assert.Equal(t, filepath.Join(dir, "re-intro.mkv"), task.OutputFile.Resolved)
+}
