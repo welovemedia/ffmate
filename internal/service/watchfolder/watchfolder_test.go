@@ -8,10 +8,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	promtest "github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/welovemedia/ffmate/v2/internal/database/model"
 	"github.com/welovemedia/ffmate/v2/internal/database/repository"
 	"github.com/welovemedia/ffmate/v2/internal/dto"
+	"github.com/welovemedia/ffmate/v2/internal/metrics"
 	"github.com/welovemedia/ffmate/v2/internal/service"
 	clientService "github.com/welovemedia/ffmate/v2/internal/service/client"
 	"github.com/welovemedia/ffmate/v2/internal/service/ffmpeg"
@@ -62,6 +65,16 @@ func prepare(t *testing.T) (*testutil.TestServer, *Service) {
 	}
 
 	return server, watchfolderSvc
+}
+
+func TestAddWatchfolderDoesNotCountFailedSave(t *testing.T) {
+	server, svc := prepare(t)
+	require.NoError(t, server.DB().Migrator().DropTable(&model.Watchfolder{}))
+	created := promtest.ToFloat64(metrics.WatchfoldersCreated)
+
+	_, err := svc.Add(&dto.NewWatchfolder{Name: "watchfolder"})
+	require.ErrorContains(t, err, "no such table")
+	assert.Equal(t, created, promtest.ToFloat64(metrics.WatchfoldersCreated), "a failed save must not count as a created watchfolder")
 }
 
 func TestUpdateInternal(t *testing.T) {
