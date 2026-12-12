@@ -27,6 +27,7 @@ builds:
 dockers_v2:
   - images:
       - ghcr.io/welovemedia/ffmate
+      - welovemedia/ffmate
     tags:
       - "v{{ .Version }}"
       # Tag builds run on a detached HEAD, so .Branch is never "main".
