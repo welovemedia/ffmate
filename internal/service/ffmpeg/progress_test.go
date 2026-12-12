@@ -83,3 +83,35 @@ func TestExecuteReportsFiniteProgressWithoutDuration(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Positive(t, updates)
 }
+
+func TestParseFFmpegOutputSpacedFields(t *testing.T) {
+	s := NewService()
+
+	spaced := "frame=  123 fps= 25.0 q=28.0 size=     256KiB time=00:00:05.00 bitrate= 419.4kbits/s speed= 2.50x"
+	p := s.parseFFmpegOutput(spaced, 10)
+	if assert.NotNil(t, p) {
+		assert.Equal(t, 123, p.Frame)
+		assert.InDelta(t, 25.0, p.FPS, 0.001)
+		assert.Equal(t, "419.4kbits/s", p.Bitrate)
+		assert.InDelta(t, 5.0, p.Time, 0.001)
+		assert.Equal(t, "2.50x", p.Speed)
+	}
+
+	unspacedFrame := "frame=12345 fps= 29.97 q=28.0 time=00:01:00.00 bitrate= 1200.0kbits/s speed= 1.50x"
+	p = s.parseFFmpegOutput(unspacedFrame, 120)
+	if assert.NotNil(t, p) {
+		assert.Equal(t, 12345, p.Frame)
+		assert.InDelta(t, 29.97, p.FPS, 0.001)
+		assert.Equal(t, "1200.0kbits/s", p.Bitrate)
+		assert.InDelta(t, 60.0, p.Time, 0.001)
+		assert.Equal(t, "1.50x", p.Speed)
+	}
+
+	emptyVal := "foo= frame=  10 time=00:00:01.00 speed= 1.0x"
+	p = s.parseFFmpegOutput(emptyVal, 10)
+	if assert.NotNil(t, p) {
+		assert.Equal(t, 10, p.Frame)
+		assert.InDelta(t, 1.0, p.Time, 0.001)
+		assert.Equal(t, "1.0x", p.Speed)
+	}
+}

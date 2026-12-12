@@ -247,9 +247,14 @@ func (s *Service) parseFFmpegOutput(line string, duration float64) *FFmpegProgre
 	}
 
 	progress := &FFmpegProgress{}
-	pairs := strings.Fields(line)
+	fields := strings.Fields(line)
 	reKeyValue := regexp.MustCompile(`(\w+)=([\w:./]+)`)
-	for _, pair := range pairs {
+	for i := 0; i < len(fields); i++ {
+		pair := fields[i]
+		if strings.HasSuffix(pair, "=") && i+1 < len(fields) && !strings.Contains(fields[i+1], "=") {
+			pair += fields[i+1]
+			i++
+		}
 		matches := reKeyValue.FindStringSubmatch(pair)
 		if len(matches) != 3 {
 			continue
