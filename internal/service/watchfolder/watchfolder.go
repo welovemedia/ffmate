@@ -96,17 +96,18 @@ func (s *Service) Add(newWatchfolder *dto.NewWatchfolder) (*model.Watchfolder, e
 
 		Suspended: newWatchfolder.Suspended,
 	})
-	debug.Watchfolder.Info("created watchfolder (uuid: %s)", w.UUID)
-
-	if err == nil {
-		s.startWatchfolder(w)
+	if err != nil {
+		return w, err
 	}
+
+	debug.Watchfolder.Info("created watchfolder (uuid: %s)", w.UUID)
+	s.startWatchfolder(w)
 
 	metrics.WatchfoldersCreated.Inc()
 	s.webhookService.Fire(dto.WatchfolderCreated, w.ToDTO())
 	s.websocketService.Broadcast(websocket.WatchfolderCreated, w.ToDTO())
 
-	return w, err
+	return w, nil
 }
 
 func (s *Service) Update(uuid string, newWatchfolder *dto.NewWatchfolder) (*model.Watchfolder, error) {
