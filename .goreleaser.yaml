@@ -21,7 +21,7 @@ builds:
     hooks:
       post:
         # package the binary as mcp bundle (dist/ffmate_<Os>_<arch>.mcpb)
-        - cmd: ./mcpb/build.sh "{{ .Path }}" "{{ .Os }}" "{{ .Arch }}" "{{ .Version }}"
+        - cmd: ./packaging/mcpb/build.sh "{{ .Path }}" "{{ .Os }}" "{{ .Arch }}" "{{ .Version }}"
           output: true
 
 dockers_v2:
@@ -49,6 +49,27 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
+
+nfpms:
+  - id: ffmate
+    package_name: ffmate
+    file_name_template: "{{ .ConventionalFileName }}"
+    vendor: welovemedia
+    homepage: https://ffmate.io
+    maintainer: We love media <severinsiebertz+ffmate@googlemail.com>
+    description: |-
+      FFmate is a modern and powerful automation layer built on top of FFmpeg.
+      It makes video and audio transcoding simpler, smarter and easier to integrate.
+    license: AGPL-3.0
+    formats:
+      - deb
+      - rpm
+    bindir: /usr/bin
+    # not a hard dependency: ffmpeg comes from RPM Fusion on RHEL/Fedora,
+    # and a custom build can be configured via --ffmpeg
+    recommends:
+      - ffmpeg
+      - ca-certificates
 
 checksum:
   extra_files:

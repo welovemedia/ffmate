@@ -58,7 +58,7 @@ To build from source, you also need:
 
 ### Installation and setup
 
-There are three options.
+There are four options.
 
 1.  Use a pre-compiled binary:
     *   Download the archive for your system from [GitHub Releases](https://github.com/welovemedia/ffmate/releases), for example `ffmate_Linux_x86_64.tar.gz`. Windows archives are `.zip`.
@@ -66,7 +66,12 @@ There are three options.
     *   Optionally move the `ffmate` binary to a directory in your `$PATH`.
     *   Start FFmate: `./ffmate server`
 
-2.  Build from source:
+2.  Install the `.deb` or `.rpm` package (Linux, amd64 and arm64):
+    *   Download the package for your system from [GitHub Releases](https://github.com/welovemedia/ffmate/releases) and install it with `sudo apt install ./ffmate_<version>_amd64.deb` or `sudo dnf install ./ffmate-<version>-1.x86_64.rpm`. This installs `ffmate` to `/usr/bin` and FFmpeg as a recommended package (on RHEL, Rocky and Fedora only if [RPM Fusion](https://rpmfusion.org/) is enabled).
+    *   Start FFmate: `ffmate server`
+    *   To update, install the newer package the same way.
+
+3.  Build from source:
     *   Clone the repository with its Web UI submodule:
         ```bash
         git clone --recurse-submodules https://github.com/welovemedia/ffmate.git
@@ -85,7 +90,7 @@ There are three options.
         ./ffmate server --debug="debug:*"
         ```
 
-3.  Use the Docker image (Alpine with FFmpeg, bash, jq and curl; on amd64 it also includes the Intel media driver for hardware HEVC):
+4.  Use the Docker image (Alpine with FFmpeg, bash, jq and curl; on amd64 it also includes the Intel media driver for hardware HEVC):
     ```bash
     docker run -p 3000:3000 -v ffmate-db:/app/db ghcr.io/welovemedia/ffmate
     ```
@@ -182,8 +187,8 @@ Repository layout:
     *   `docs/` has the generated Swagger documentation.
 *   `ui/` is the [ffmate-ui](https://github.com/welovemedia/ffmate-ui) submodule. `make build+frontend` copies its build into `internal/controller/ui/ui-build/`, which is embedded in the binary.
 *   `testsuite/` has the integration tests.
-*   `mcpb/` has the manifest and build script for the `.mcpb` MCP bundle that is published with each release.
-*   `Dockerfile` and `.goreleaser.yaml` build the Docker image and the release archives.
+*   `packaging/mcpb/` has the manifest and build script for the `.mcpb` MCP bundle that is published with each release.
+*   `Dockerfile` and `.goreleaser.yaml` build the Docker image, the release archives and the `.deb` / `.rpm` packages.
 *   `go.mod` and `go.sum` are the Go module files.
 
 Good places to start:

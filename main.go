@@ -15,7 +15,7 @@ var version string
 // @description	A wrapper around ffmpeg
 
 // @contact.name We love media
-// @contact.email sev@welovemedia.io
+// @contact.email severinsiebertz+ffmate@googlemail.com
 
 // @license.name AGPL-3.0
 // @license.url https://opensource.org/license/agpl-v3
