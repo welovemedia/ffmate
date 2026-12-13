@@ -90,6 +90,9 @@ jobs:
     name: Build and release
     runs-on: ubuntu-latest
 
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
     # This job can ONLY run for a v* tag push.
     if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
 
@@ -108,11 +111,13 @@ jobs:
       # .version is embedded into the binary (main.go) and is the single source of
       # truth for the version the binary reports, so hydrate it from the tag (without the leading "v")
       - name: Hydrate .version from tag
+        id: version
         shell: bash
         run: |
           set -euo pipefail
           printf '%s' "${GITHUB_REF_NAME#v}" > .version
           echo "Version: $(cat .version)"
+          echo "version=$(cat .version)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -227,3 +232,42 @@ jobs:
           AWS_S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
           DEST_DIR: ${{ contains(github.ref_name, '-dev-') && '_update-dev' || '_update' }}
           SOURCE_DIR: "_update"
+
+  helm:
+    name: Update helm chart
+    runs-on: ubuntu-latest
+
+    # only stable (non -dev-) releases are rolled out to the helm chart
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-dev-') }}
+
+    needs:
+      - build
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: welovemedia/ffmate-helm
+          ref: main
+          path: ffmate-helm
+          token: ${{ secrets.HELM_REPO_TOKEN }}
+
+      # the image tag defaults to appVersion and docker images are tagged "v<version>", i.e. the git tag.
+      # the chart version follows the app version, so the chart's release workflow publishes a new chart.
+      # GITHUB_TOKEN cannot push to another repository (and its pushes would not trigger the chart's
+      # release workflow), so a token with contents:write on welovemedia/ffmate-helm is required
+      - name: Update helm chart
+        uses: fjogeleit/yaml-update-action@main
+        with:
+          repository: welovemedia/ffmate-helm
+          workDir: ffmate-helm
+          token: ${{ secrets.HELM_REPO_TOKEN }}
+          branch: main
+          masterBranchName: main
+          valueFile: Chart.yaml
+          quotingType: '"'
+          changes: |
+            {
+              "appVersion": "${{ github.ref_name }}",
+              "version": "${{ needs.build.outputs.version }}"
+            }
+          message: "chore: bump ffmate to ${{ github.ref_name }}"
