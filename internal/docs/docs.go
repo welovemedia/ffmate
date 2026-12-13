@@ -11,7 +11,7 @@ const docTemplate = `{
         "title": "{{.Title}}",
         "contact": {
             "name": "We love media",
-            "email": "sev@welovemedia.io"
+            "email": "severinsiebertz+ffmate@googlemail.com"
         },
         "license": {
             "name": "AGPL-3.0",

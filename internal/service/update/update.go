@@ -44,9 +44,8 @@ func (s *Service) CheckForUpdate(force bool, dry bool, dev bool) (string, bool, 
 		return fmt.Sprintf("found newer version: %s\n", res), true, nil
 	}
 
-	if s.isHomebrew() {
-		fmt.Println("homebrew installation detected - please use homebrew to update ffmate")
-		os.Exit(0)
+	if pm := installedByPackageManager(); pm != "" {
+		return fmt.Sprintf("found newer version: %s\n%s installation detected - please use your package manager to update ffmate", res, pm), true, nil
 	}
 
 	if !dry || force {
@@ -79,15 +78,41 @@ func (s *Service) UpdateAvailable(dev bool) (string, bool, error) {
 	return res, true, nil
 }
 
-func (s *Service) isHomebrew() bool {
+// packageManagerPrefixes maps install locations to the package manager owning them.
+// Manual installs (eg. /usr/local/bin or ~/bin) are not listed and keep self-updating.
+var packageManagerPrefixes = []struct {
+	prefix string
+	name   string
+}{
+	{"/opt/homebrew/", "homebrew"},
+	{"/usr/local/Cellar/", "homebrew"},
+	{"/home/linuxbrew/.linuxbrew/", "homebrew"},
+	{"/nix/store/", "nix"},
+	{"/snap/", "snap"},
+	{"/usr/bin/", "deb/rpm"},
+	{"/usr/sbin/", "deb/rpm"},
+}
+
+// installedByPackageManager returns the package manager owning the running binary, or "" if none does
+func installedByPackageManager() string {
 	exePath, err := os.Executable()
 	if err != nil {
-		debug.Log.Error("failed to determine if binary is installed by homebre: %v", err)
-		os.Exit(1)
+		debug.Log.Error("failed to determine binary location: %v", err)
+		return ""
 	}
+	if resolved, err := filepath.EvalSymlinks(exePath); err == nil {
+		exePath = resolved
+	}
+	return packageManagerFor(exePath)
+}
 
-	exePath, _ = filepath.EvalSymlinks(exePath)
-	return strings.HasPrefix(exePath, "/opt/homebrew/")
+func packageManagerFor(exePath string) string {
+	for _, p := range packageManagerPrefixes {
+		if strings.HasPrefix(exePath, p.prefix) {
+			return p.name
+		}
+	}
+	return ""
 }
 
 func (s *Service) Name() string {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Packages a single ffmate binary into an mcp bundle (.mcpb), see https://github.com/modelcontextprotocol/mcpb
-# Called by goreleaser as build post hook: mcpb/build.sh <binary path> <os> <arch> <version>
+# Called by goreleaser as build post hook: packaging/mcpb/build.sh <binary path> <os> <arch> <version>
 set -euo pipefail
 
 BINARY_PATH="$1"
@@ -8,7 +8,7 @@ GOOS="$2"
 GOARCH="$3"
 VERSION="$4"
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+DIR="$(cd "$(dirname "$0")" && pwd)"
 # goreleaser builds into <dist>/<build id>/<binary>, the bundle is written next to the archives in <dist>
 OUT_DIR="$(cd "$(dirname "$BINARY_PATH")/.." && pwd)"
 
@@ -36,12 +36,12 @@ trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/server"
 cp "$BINARY_PATH" "$STAGE/server/$BINARY"
 chmod +x "$STAGE/server/$BINARY"
-cp "$ROOT/mcpb/icon.png" "$STAGE/icon.png"
+cp "$DIR/icon.png" "$STAGE/icon.png"
 # the template is a valid manifest on its own (version 0.0.0, all platforms), narrow it down to this build
 sed -e "s|\"version\": \"0.0.0\"|\"version\": \"${VERSION}\"|" \
     -e "s|server/ffmate\"|server/${BINARY}\"|g" \
     -e "s|\"platforms\": \[.*\]|\"platforms\": [\"${PLATFORM}\"]|" \
-    "$ROOT/mcpb/manifest.json" > "$STAGE/manifest.json"
+    "$DIR/manifest.json" > "$STAGE/manifest.json"
 
 for placeholder in '"0.0.0"' '"darwin", "win32", "linux"'; do
   if grep -q "$placeholder" "$STAGE/manifest.json"; then
