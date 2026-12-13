@@ -70,11 +70,12 @@ func prepare(t *testing.T) (*testutil.TestServer, *Service) {
 func TestAddWatchfolderDoesNotCountFailedSave(t *testing.T) {
 	server, svc := prepare(t)
 	require.NoError(t, server.DB().Migrator().DropTable(&model.Watchfolder{}))
+	metrics.WatchfoldersCreated.Inc() // InEpsilon cannot compare against zero
 	created := promtest.ToFloat64(metrics.WatchfoldersCreated)
 
 	_, err := svc.Add(&dto.NewWatchfolder{Name: "watchfolder"})
 	require.ErrorContains(t, err, "no such table")
-	assert.Equal(t, created, promtest.ToFloat64(metrics.WatchfoldersCreated), "a failed save must not count as a created watchfolder")
+	assert.InEpsilon(t, created, promtest.ToFloat64(metrics.WatchfoldersCreated), 1e-9, "a failed save must not count as a created watchfolder")
 }
 
 func TestUpdateInternal(t *testing.T) {
