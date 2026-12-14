@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -152,4 +153,60 @@ func TestFireWebhookPayloadHasTimestamp(t *testing.T) {
 	assert.False(t, ts.Before(before) || ts.After(after), "timestamp must be the event time")
 
 	assert.Equal(t, string(bodies[0]), string(bodies[1]), "retries must send the identical payload (same timestamp)")
+}
+
+type failingWebhookRepo struct {
+	first *model.Webhook
+}
+
+func (r *failingWebhookRepo) List(int, int) (*[]model.Webhook, int64, error) {
+	return nil, 0, errors.New("db error")
+}
+
+func (r *failingWebhookRepo) ListAllByEvent(dto.WebhookEvent) (*[]model.Webhook, error) {
+	return nil, errors.New("db error")
+}
+
+func (r *failingWebhookRepo) Add(*model.Webhook) (*model.Webhook, error) {
+	return nil, errors.New("insert failed")
+}
+
+func (r *failingWebhookRepo) Update(*model.Webhook) (*model.Webhook, error) {
+	return nil, errors.New("update failed")
+}
+
+func (r *failingWebhookRepo) First(string) (*model.Webhook, error) {
+	return r.first, nil
+}
+
+func (r *failingWebhookRepo) Delete(*model.Webhook) error {
+	return errors.New("delete failed")
+}
+
+func (r *failingWebhookRepo) Count() (int64, error) {
+	return 0, errors.New("count failed")
+}
+
+func TestRepositoryErrorsDoNotPanic(t *testing.T) {
+	repo := &failingWebhookRepo{
+		first: &model.Webhook{UUID: "wh-1", Event: dto.TaskCreated, URL: "https://example.com/hook"},
+	}
+	svc := &Service{repository: repo}
+
+	assert.NotPanics(t, func() {
+		w, err := svc.Add(&dto.NewWebhook{Event: dto.TaskCreated, URL: "https://example.com/hook"})
+		assert.Nil(t, w)
+		assert.Error(t, err)
+	})
+
+	assert.NotPanics(t, func() {
+		w, err := svc.Update("wh-1", &dto.NewWebhook{Event: dto.WebhookUpdated, URL: "https://example.com/hook2"})
+		assert.Nil(t, w)
+		assert.Error(t, err)
+	})
+
+	assert.NotPanics(t, func() {
+		svc.Fire(dto.TaskCreated, nil)
+		svc.FireInRoutine(dto.TaskCreated, nil)
+	})
 }
