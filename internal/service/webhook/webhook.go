@@ -73,13 +73,17 @@ func (s *Service) ListExecutions(page int, perPage int) (*[]model.WebhookExecuti
 
 func (s *Service) Add(newWebhook *dto.NewWebhook) (*model.Webhook, error) {
 	w, err := s.repository.Add(&model.Webhook{UUID: uuid.NewString(), Event: newWebhook.Event, URL: newWebhook.URL})
+	if err != nil {
+		debug.Log.Error("failed to create webhook: %v", err)
+		return nil, err
+	}
 	debug.Log.Info("created webhook (uuid: %s)", w.UUID)
 
 	metrics.WebhooksCreated.Inc()
 	s.Fire(dto.WebhookCreated, w.ToDTO())
 	s.websocketService.Broadcast(websocket.WebhookCreated, w.ToDTO())
 
-	return w, err
+	return w, nil
 }
 
 func (s *Service) Update(uuid string, newWebhook *dto.NewWebhook) (*model.Webhook, error) {
@@ -97,7 +101,7 @@ func (s *Service) Update(uuid string, newWebhook *dto.NewWebhook) (*model.Webhoo
 
 	w, err = s.repository.Update(w)
 	if err != nil {
-		debug.Log.Error("failed to update webhook (uuid: %s): %v", w.UUID, err)
+		debug.Log.Error("failed to update webhook (uuid: %s): %v", uuid, err)
 		return nil, err
 	}
 
@@ -136,7 +140,10 @@ func (s *Service) Delete(uuid string) error {
 }
 
 func (s *Service) Fire(event dto.WebhookEvent, data any) {
-	webhooks, _ := s.repository.ListAllByEvent(event)
+	webhooks, err := s.repository.ListAllByEvent(event)
+	if err != nil || webhooks == nil {
+		return
+	}
 	for _, webhook := range *webhooks {
 		metrics.WebhooksFired.WithLabelValues(metrics.WebhookGlobal).Inc()
 		go s.fireWebhook(&webhook, data, s.handleWebhookExecution)
@@ -145,7 +152,10 @@ func (s *Service) Fire(event dto.WebhookEvent, data any) {
 
 // FireInRoutine will execute in the same routine as the caller (mainly used for testing)
 func (s *Service) FireInRoutine(event dto.WebhookEvent, data any) {
-	webhooks, _ := s.repository.ListAllByEvent(event)
+	webhooks, err := s.repository.ListAllByEvent(event)
+	if err != nil || webhooks == nil {
+		return
+	}
 	for _, webhook := range *webhooks {
 		metrics.WebhooksFired.WithLabelValues(metrics.WebhookGlobal).Inc()
 		s.fireWebhook(&webhook, data, s.handleWebhookExecution)
