@@ -53,7 +53,7 @@ The documentation covers the API, the Web UI and real-world examples: [https://d
 
 To build from source, you also need:
 
-*   Go 1.27.4 or newer.
+*   Go 1.27.5 or newer.
 *   Node.js and pnpm, to build the Web UI.
 
 ### Installation and setup

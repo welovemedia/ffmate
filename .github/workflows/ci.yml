@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        go: ["1.27.4"]
+        go: ["1.27.5"]
 
     steps:
       - uses: actions/checkout@v7
@@ -32,7 +32,7 @@ jobs:
       - name: Run tests
         run: make test+coverage
 
-      - if: ${{ matrix.go == '1.27.4' }}
+      - if: ${{ matrix.go == '1.27.5' }}
         uses: shogo82148/actions-goveralls@v1
         with:
           path-to-profile: coverage.txt
@@ -46,7 +46,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
 
       - name: Run spellcheck
@@ -63,7 +63,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
           cache: false
 
       - name: Run lint
@@ -81,7 +81,7 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
 
       - name: Check vulnerabilities
         uses: golang/govulncheck-action@v1
@@ -132,7 +132,7 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: "1.27.4"
+          go-version: "1.27.5"
 
       - name: Login to GHCR
         uses: docker/login-action@v4

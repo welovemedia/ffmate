@@ -1,6 +1,6 @@
 module github.com/welovemedia/ffmate/v2
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/Code-Hex/uniseg v0.2.0 // indirect
