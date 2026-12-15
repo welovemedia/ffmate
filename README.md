@@ -35,7 +35,7 @@ FFmate fits custom media processing pipelines, transcoding inside existing syste
 - **Pre/Post Processing** – Run custom commands or scripts before and after transcoding
 - **Preconfigured Presets** – 20 ready-to-use presets for common workflows, plus your own
 - **Web UI** – Follow tasks live, manage presets, watchfolders and webhooks, see every instance and read logs in the browser
-- **Monitoring** – Health endpoint to check each instance is up and ready, plus core metrics for Prometheus
+- **Monitoring** – Health endpoint to check each instance is up and ready, plus core metrics for Prometheus. Optionally records them in its own database and charts them in the Web UI
 - **API Keys** – Give each app, script or AI agent its own key with `read` or `write` access
 - **Runs Everywhere** – Windows, macOS, Linux and Docker
 
@@ -106,8 +106,26 @@ Useful `server` flags (see `./ffmate server --help` for all):
 *   `--labels`: comma-separated labels for this instance, used to route tasks in a cluster.
 *   `--basic-auth`: enable authentication in the form `username:password`. API keys are managed under `/api/v1/apikeys` with these credentials.
 *   `--ffmpeg`: path to the FFmpeg binary, if it is not in `$PATH`.
+*   `--owl`: record metrics in the database and chart them in the Web UI (default `false`), see [Recording metrics](#recording-metrics).
 
 To let AI agents control a running instance, start the MCP server with `./ffmate mcp stdio --server http://localhost:3000` or `./ffmate mcp http --server http://localhost:3000` (listens on `127.0.0.1:3001`). Each release also ships an `.mcpb` bundle for MCP clients that support it.
+
+### Recording metrics
+
+With `--owl=true`, FFmate scrapes its own `/metrics` every 10 seconds and records them in its database (SQLite or PostgreSQL). The Web UI then shows a *Metrics* page, no Prometheus or Grafana needed. In a cluster, start every instance with `--owl=true`: each one records its own metrics.
+
+To keep the database small, a value is only stored if it passes these thresholds:
+
+*   Counters, histograms and amounts (e.g. running tasks) are stored when they change, sizes and durations (`_bytes`, `_seconds`) when they change by more than 1%.
+*   Unchanged values are stored again after 5 minutes, to tell them from missing ones.
+*   Samples are deleted after 7 days, and an instance records at most 5000 series.
+
+The recorded metrics are available at `/api/v1/owl`:
+
+*   `GET /status`: thresholds, last scrape and amount of recorded data.
+*   `GET /metrics`, `GET /series`: what has been recorded.
+*   `GET /query`: a metric over time, e.g. `/api/v1/owl/query?name=ffmate_http_request_duration_seconds&fn=p95&by=route&match=code=2*`. See Swagger for all parameters.
+*   `DELETE /metrics`: delete recorded samples.
 
 ### Extension points
 

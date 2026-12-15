@@ -18,6 +18,7 @@ import (
 	"github.com/welovemedia/ffmate/v2/internal/service/apikey"
 	"github.com/welovemedia/ffmate/v2/internal/service/client"
 	"github.com/welovemedia/ffmate/v2/internal/service/ffmpeg"
+	"github.com/welovemedia/ffmate/v2/internal/service/owl"
 	"github.com/welovemedia/ffmate/v2/internal/service/preset"
 	"github.com/welovemedia/ffmate/v2/internal/service/settings"
 	"github.com/welovemedia/ffmate/v2/internal/service/task"
@@ -126,6 +127,11 @@ func Init(options goyave.Options) {
 		debug.Service.Debug("registered %s service", name)
 	}
 
+	// record metrics (if enabled)
+	if cfg.GetBool("ffmate.isOwl") {
+		setupOwl(server)
+	}
+
 	// register routes
 	server.RegisterRoutes(func(server *goyave.Server, router *goyave.Router) {
 		controller.Register(server, router)
@@ -171,4 +177,25 @@ func Init(options goyave.Options) {
 		debug.Log.Error("failed to start ffmate server: %v", err)
 		os.Exit(1)
 	}
+}
+
+// setupOwl registers the service recording the metrics of this instance while the server is running
+func setupOwl(server *goyave.Server) {
+	metricRepository, err := (&repository.Metric{DB: server.DB()}).Setup()
+	if err != nil {
+		debug.Log.Error("failed to setup the metrics database: %v", err)
+		os.Exit(1)
+	}
+
+	conf := server.Config()
+	var username, password string
+	if cfg.GetBool("ffmate.isAuth") {
+		username, password = conf.GetString("auth.basic.username"), conf.GetString("auth.basic.password")
+	}
+	target := owl.LocalTarget(conf.GetString("server.host"), conf.GetInt("server.port"), username, password)
+
+	owlSvc := owl.NewService(metricRepository, cfg.GetString("ffmate.identifier"), target, owl.DefaultOptions)
+	server.RegisterService(owlSvc)
+	server.RegisterStartupHook(func(*goyave.Server) { owlSvc.Start() })
+	server.RegisterShutdownHook(func(*goyave.Server) { owlSvc.Stop() })
 }

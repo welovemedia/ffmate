@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/welovemedia/ffmate/v2/internal/cfg"
 	_ "github.com/welovemedia/ffmate/v2/internal/dialect"
 	"github.com/welovemedia/ffmate/v2/internal/docs"
 	"github.com/welovemedia/ffmate/v2/testsuite"
@@ -60,6 +61,9 @@ func TestSwaggerSpecHasNoHostAndSchemes(t *testing.T) {
 
 // Every api route must be documented in the swagger spec (and vice versa), as the mcp server is built from it
 func TestSwaggerSpecMatchesRegisteredRoutes(t *testing.T) {
+	// the owl routes are documented as well, but only registered if enabled
+	cfg.Set("ffmate.isOwl", true)
+	defer cfg.Set("ffmate.isOwl", false)
 	server := testsuite.InitServer(t)
 
 	var spec struct {
