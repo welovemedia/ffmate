@@ -363,6 +363,230 @@ const docTemplate = `{
                 }
             }
         },
+        "/owl/metrics": {
+            "get": {
+                "description": "List all recorded metrics with their type, labels and instances (requires ffmate to be started with --owl=true)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "owl"
+                ],
+                "summary": "List recorded metrics",
+                "operationId": "listMetrics",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.Metric"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Delete recorded samples of all or selected metrics (requires ffmate to be started with --owl=true)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "owl"
+                ],
+                "summary": "Delete recorded metrics",
+                "operationId": "deleteMetrics",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "only delete samples of this metric",
+                        "name": "name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "only delete samples of this instance",
+                        "name": "instance",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "only delete samples older than this unix timestamp in milliseconds (default: now)",
+                        "name": "before",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.MetricsDeleted"
+                        }
+                    }
+                }
+            }
+        },
+        "/owl/query": {
+            "get": {
+                "description": "Evaluate a metric over time, merged into one series per combination of the labels in 'by' (requires ffmate to be started with --owl=true)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "owl"
+                ],
+                "summary": "Query a recorded metric over time",
+                "operationId": "queryMetric",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "the name of the metric",
+                        "name": "name",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "avg",
+                            "min",
+                            "max",
+                            "last",
+                            "increase",
+                            "rate",
+                            "p50",
+                            "p90",
+                            "p95",
+                            "p99"
+                        ],
+                        "type": "string",
+                        "description": "how to reduce samples: avg, min, max, last (gauge); rate, increase, last (counter); rate, increase, avg, p50, p90, p95, p99 (histogram)",
+                        "name": "fn",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "sum",
+                            "avg",
+                            "min",
+                            "max"
+                        ],
+                        "type": "string",
+                        "description": "how to merge series (default: sum), ignored for avg and percentiles of histograms",
+                        "name": "agg",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma-separated labels to keep, 'instance' is available for every metric, * keeps all (default: none)",
+                        "name": "by",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "comma-separated label filters: label=value, label!=value, a trailing * matches any suffix (eg. code=5*)",
+                        "name": "match",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "only include this instance",
+                        "name": "instance",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "start as unix timestamp in milliseconds (default: one hour before to)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "end as unix timestamp in milliseconds (default: now)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "seconds per point (default: range / 200, at least 30)",
+                        "name": "step",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "only return the series with the largest total",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.MetricResult"
+                        }
+                    }
+                }
+            }
+        },
+        "/owl/series": {
+            "get": {
+                "description": "List all recorded series with their labels (requires ffmate to be started with --owl=true)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "owl"
+                ],
+                "summary": "List recorded series",
+                "operationId": "listMetricSeries",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "only list series of this metric",
+                        "name": "name",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "only list series of this instance",
+                        "name": "instance",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/dto.MetricSeries"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/owl/status": {
+            "get": {
+                "description": "Get the thresholds, the last scrape and the amount of recorded metrics (requires ffmate to be started with --owl=true)",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "owl"
+                ],
+                "summary": "Get the status of the metrics recording",
+                "operationId": "getOwlStatus",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.OwlStatus"
+                        }
+                    }
+                }
+            }
+        },
         "/presets": {
             "get": {
                 "description": "List all existing presets",
@@ -1305,6 +1529,179 @@ const docTemplate = `{
             "type": "object",
             "additionalProperties": {}
         },
+        "dto.Metric": {
+            "type": "object",
+            "properties": {
+                "help": {
+                    "type": "string"
+                },
+                "instances": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "labels": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "series": {
+                    "type": "integer"
+                },
+                "type": {
+                    "$ref": "#/definitions/dto.MetricType"
+                }
+            }
+        },
+        "dto.MetricAgg": {
+            "type": "string",
+            "enum": [
+                "sum",
+                "avg",
+                "min",
+                "max"
+            ],
+            "x-enum-varnames": [
+                "MetricAggSum",
+                "MetricAggAvg",
+                "MetricAggMin",
+                "MetricAggMax"
+            ]
+        },
+        "dto.MetricFn": {
+            "type": "string",
+            "enum": [
+                "avg",
+                "min",
+                "max",
+                "last",
+                "increase",
+                "rate",
+                "p50",
+                "p90",
+                "p95",
+                "p99"
+            ],
+            "x-enum-varnames": [
+                "MetricFnAvg",
+                "MetricFnMin",
+                "MetricFnMax",
+                "MetricFnLast",
+                "MetricFnIncrease",
+                "MetricFnRate",
+                "MetricFnP50",
+                "MetricFnP90",
+                "MetricFnP95",
+                "MetricFnP99"
+            ]
+        },
+        "dto.MetricPoint": {
+            "type": "object",
+            "properties": {
+                "ts": {
+                    "type": "integer"
+                },
+                "value": {
+                    "type": "number"
+                }
+            }
+        },
+        "dto.MetricResult": {
+            "type": "object",
+            "properties": {
+                "agg": {
+                    "$ref": "#/definitions/dto.MetricAgg"
+                },
+                "fn": {
+                    "$ref": "#/definitions/dto.MetricFn"
+                },
+                "from": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "series": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.MetricResultSeries"
+                    }
+                },
+                "step": {
+                    "description": "seconds",
+                    "type": "integer"
+                },
+                "to": {
+                    "type": "integer"
+                },
+                "type": {
+                    "$ref": "#/definitions/dto.MetricType"
+                }
+            }
+        },
+        "dto.MetricResultSeries": {
+            "type": "object",
+            "properties": {
+                "labels": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "points": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.MetricPoint"
+                    }
+                }
+            }
+        },
+        "dto.MetricSeries": {
+            "type": "object",
+            "properties": {
+                "instance": {
+                    "type": "string"
+                },
+                "labels": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "type": {
+                    "$ref": "#/definitions/dto.MetricType"
+                }
+            }
+        },
+        "dto.MetricType": {
+            "type": "string",
+            "enum": [
+                "counter",
+                "gauge",
+                "histogram"
+            ],
+            "x-enum-varnames": [
+                "MetricCounter",
+                "MetricGauge",
+                "MetricHistogram"
+            ]
+        },
+        "dto.MetricsDeleted": {
+            "type": "object",
+            "properties": {
+                "deleted": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.NewAPIKey": {
             "type": "object",
             "properties": {
@@ -1475,6 +1872,76 @@ const docTemplate = `{
                 },
                 "url": {
                     "type": "string"
+                }
+            }
+        },
+        "dto.OwlScrape": {
+            "type": "object",
+            "properties": {
+                "duration": {
+                    "description": "milliseconds",
+                    "type": "integer"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "samples": {
+                    "description": "samples read from /metrics",
+                    "type": "integer"
+                },
+                "stored": {
+                    "description": "samples that passed the thresholds and have been stored",
+                    "type": "integer"
+                },
+                "ts": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.OwlStatus": {
+            "type": "object",
+            "properties": {
+                "heartbeat": {
+                    "description": "seconds",
+                    "type": "integer"
+                },
+                "instance": {
+                    "type": "string"
+                },
+                "instances": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "interval": {
+                    "description": "seconds",
+                    "type": "integer"
+                },
+                "lastScrape": {
+                    "$ref": "#/definitions/dto.OwlScrape"
+                },
+                "maxSeries": {
+                    "type": "integer"
+                },
+                "newest": {
+                    "type": "integer"
+                },
+                "oldest": {
+                    "type": "integer"
+                },
+                "retention": {
+                    "description": "seconds",
+                    "type": "integer"
+                },
+                "samples": {
+                    "type": "integer"
+                },
+                "series": {
+                    "type": "integer"
+                },
+                "threshold": {
+                    "type": "number"
                 }
             }
         },

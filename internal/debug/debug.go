@@ -53,6 +53,7 @@ var (
 	HTTP        = newLoggers("http")
 	Test        = newLoggers("test")
 	MCP         = newLoggers("mcp")
+	Owl         = newLoggers("owl")
 )
 
 // logBroadcaster is used to forward all logs to websocket clients via callback.

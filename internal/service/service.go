@@ -12,4 +12,5 @@ const (
 	Client      = "client"
 	Update      = "update"
 	APIKey      = "apikey"
+	Owl         = "owl"
 )

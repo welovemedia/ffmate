@@ -43,6 +43,7 @@ func init() {
 	serverCmd.Flags().String("identifier", "", "a unique client identifier (default to hostname)")
 	serverCmd.Flags().StringSlice("labels", []string{}, "comma-separated labels for this instance")
 	serverCmd.Flags().String("basic-auth", "", "enable basic auth in form of username:password")
+	serverCmd.Flags().Bool("owl", false, "record metrics in the database and chart them in the ui")
 
 	_ = viper.BindPFlag("ffmpeg", serverCmd.Flags().Lookup("ffmpeg"))
 	_ = viper.BindPFlag("host", serverCmd.Flags().Lookup("host"))
@@ -54,6 +55,7 @@ func init() {
 	_ = viper.BindPFlag("identifier", serverCmd.Flags().Lookup("identifier"))
 	_ = viper.BindPFlag("labels", serverCmd.Flags().Lookup("labels"))
 	_ = viper.BindPFlag("basicAuth", serverCmd.Flags().Lookup("basic-auth"))
+	_ = viper.BindPFlag("owl", serverCmd.Flags().Lookup("owl"))
 }
 
 func server(_ *cobra.Command, _ []string) {
@@ -132,6 +134,7 @@ func setupConfig() {
 	cfg.Set("ffmate.isUI", !viper.GetBool("noUI"))
 	cfg.Set("ffmate.isCluster", isCluster)
 	cfg.Set("ffmate.isAuth", false)
+	cfg.Set("ffmate.isOwl", viper.GetBool("owl"))
 	cfg.Set("ffmate.isFFmpeg", false)
 	cfg.Set("ffmate.identifier", client)
 	cfg.Set("ffmate.labels", labels)
