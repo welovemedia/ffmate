@@ -109,6 +109,30 @@ Useful `server` flags (see `./ffmate server --help` for all):
 
 To let AI agents control a running instance, start the MCP server with `./ffmate mcp stdio --server http://localhost:3000` or `./ffmate mcp http --server http://localhost:3000` (listens on `127.0.0.1:3001`). Each release also ships an `.mcpb` bundle for MCP clients that support it.
 
+### Running as a service
+
+`ffmate service install` runs FFmate in the background for the current user. It needs no administrator rights, so run it without `sudo`. Pass `server` flags after `--`:
+
+```bash
+ffmate service install -- --port=8080 --max-concurrent-tasks=5
+```
+
+| Command | |
+|---|---|
+| `service install [-- server flags]` | install and start the service. Run it again to change the flags |
+| `service uninstall` | stop and remove the service. The database and logs are kept |
+| `service restart` | restart the service, for example after an update |
+| `service status [--json]` | show whether the service is installed and running |
+| `service check [--json] [-- server flags]` | check the prerequisites (database folder, port, FFmpeg) |
+
+The service restarts if it fails. How it runs depends on the system:
+
+*   macOS: a LaunchAgent, started at login. Logs are in `~/Library/Logs/ffmate/ffmate.log`.
+*   Linux: a systemd user unit, started at boot. To make this work, the installation enables lingering for the user (`loginctl enable-linger`). Show the logs with `journalctl --user -u ffmate.service`.
+*   Windows: a scheduled task without a window, started at logon. Logs are in `%LOCALAPPDATA%\ffmate\ffmate.log`.
+
+On macOS and Linux the service uses the `PATH` of the shell that installed it. Install it again if FFmpeg moves to a directory that was not in `PATH`. Stopping or restarting the service interrupts running tasks.
+
 ### Extension points
 
 *   Integrating with an existing application: submit tasks with `/api/v1/tasks` (or several at once with `/api/v1/batches`) and use `/api/v1/webhooks` to get status updates back. Give each integration its own API key with `read` or `write` access.

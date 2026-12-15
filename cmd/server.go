@@ -7,11 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	runtimedebug "runtime/debug"
 	"strconv"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"github.com/welovemedia/ffmate/v2/internal"
 	"github.com/welovemedia/ffmate/v2/internal/cfg"
@@ -33,16 +35,7 @@ var serverCmd = &cobra.Command{
 func init() {
 	rootCmd.AddCommand(serverCmd)
 
-	serverCmd.Flags().String("ffmpeg", "", "path to ffmpeg binary")
-	serverCmd.Flags().String("host", "0.0.0.0", "the host to bind to")
-	serverCmd.Flags().Uint("port", 3000, "the port to listen to")
-	serverCmd.Flags().String("database", defaultDatabase(), "the path to the database")
-	serverCmd.Flags().Uint("max-concurrent-tasks", 3, "define maximum concurrent running tasks")
-	serverCmd.Flags().Bool("send-telemetry", true, "enable sending anonymous telemetry data")
-	serverCmd.Flags().Bool("no-ui", false, "do not open the ui in the browser")
-	serverCmd.Flags().String("identifier", "", "a unique client identifier (default to hostname)")
-	serverCmd.Flags().StringSlice("labels", []string{}, "comma-separated labels for this instance")
-	serverCmd.Flags().String("basic-auth", "", "enable basic auth in form of username:password")
+	serverCmd.Flags().AddFlagSet(serverFlags())
 
 	_ = viper.BindPFlag("ffmpeg", serverCmd.Flags().Lookup("ffmpeg"))
 	_ = viper.BindPFlag("host", serverCmd.Flags().Lookup("host"))
@@ -54,9 +47,37 @@ func init() {
 	_ = viper.BindPFlag("identifier", serverCmd.Flags().Lookup("identifier"))
 	_ = viper.BindPFlag("labels", serverCmd.Flags().Lookup("labels"))
 	_ = viper.BindPFlag("basicAuth", serverCmd.Flags().Lookup("basic-auth"))
+	_ = viper.BindPFlag("service", serverCmd.Flags().Lookup("service"))
 }
 
-func server(_ *cobra.Command, _ []string) {
+// serverFlags returns a new set of the server command flags
+func serverFlags() *pflag.FlagSet {
+	flags := pflag.NewFlagSet("server", pflag.ContinueOnError)
+	flags.String("ffmpeg", "", "path to ffmpeg binary")
+	flags.String("host", "0.0.0.0", "the host to bind to")
+	flags.Uint("port", 3000, "the port to listen to")
+	flags.String("database", defaultDatabase(), "the path to the database")
+	flags.Uint("max-concurrent-tasks", 3, "define maximum concurrent running tasks")
+	flags.Bool("send-telemetry", true, "enable sending anonymous telemetry data")
+	flags.Bool("no-ui", false, "do not open the ui in the browser")
+	flags.String("identifier", "", "a unique client identifier (default to hostname)")
+	flags.StringSlice("labels", []string{}, "comma-separated labels for this instance")
+	flags.String("basic-auth", "", "enable basic auth in form of username:password")
+	flags.String("log-file", "", "append the logs to this file instead of stderr")
+	// set by the service manager integration, see internal/daemon
+	flags.Bool("service", false, "run as a service")
+	_ = flags.MarkHidden("service")
+	return flags
+}
+
+func server(cmd *cobra.Command, _ []string) {
+	if path, _ := cmd.Flags().GetString("log-file"); path != "" {
+		if err := redirectOutput(path); err != nil {
+			debug.Log.Error("failed to open log file: %v", err)
+			os.Exit(1)
+		}
+	}
+
 	// resolve database paths if needed
 	dbPath, err := resolveDatabase(viper.GetString("database"))
 	if err != nil {
@@ -71,6 +92,22 @@ func server(_ *cobra.Command, _ []string) {
 	internal.Init(goyave.Options{
 		Config: setupGoyaveConfig(),
 	})
+}
+
+// redirectOutput appends all output, including the one of a crash, to the given file
+func redirectOutput(path string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	os.Stdout = file
+	os.Stderr = file
+	debugo.SetOutput(file)
+	debugo.SetUseColors(false)
+	return runtimedebug.SetCrashOutput(file, runtimedebug.CrashOptions{})
 }
 
 // defaultDatabase returns the default (sqlite) database path of the current os
@@ -129,6 +166,7 @@ func setupConfig() {
 	cfg.Set("ffmate.debug", viper.GetString("debug"))
 	cfg.Set("ffmate.maxConcurrentTasks", viper.GetInt("maxConcurrentTasks"))
 	cfg.Set("ffmate.database", viper.GetString("database"))
+	cfg.Set("ffmate.isService", viper.GetBool("service"))
 	cfg.Set("ffmate.isUI", !viper.GetBool("noUI"))
 	cfg.Set("ffmate.isCluster", isCluster)
 	cfg.Set("ffmate.isAuth", false)

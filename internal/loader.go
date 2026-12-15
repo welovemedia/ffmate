@@ -10,6 +10,7 @@ import (
 
 	"github.com/welovemedia/ffmate/v2/internal/cfg"
 	"github.com/welovemedia/ffmate/v2/internal/controller"
+	"github.com/welovemedia/ffmate/v2/internal/daemon"
 	"github.com/welovemedia/ffmate/v2/internal/database/repository"
 	"github.com/welovemedia/ffmate/v2/internal/debug"
 	"github.com/welovemedia/ffmate/v2/internal/metrics"
@@ -62,6 +63,12 @@ func Init(options goyave.Options) {
 	// register startup hooks
 	var startTime time.Time
 	server.RegisterSignalHook()
+	if cfg.GetBool("ffmate.isService") {
+		if err := daemon.OnStop(server.Stop); err != nil {
+			debug.Log.Error("failed to run as a service: %v", err)
+			os.Exit(1)
+		}
+	}
 	server.RegisterStartupHook(func(*goyave.Server) {
 		debug.Log.Info("server started on port '%d' using driver '%s'", server.Config().GetInt("server.port"), server.Config().GetString("database.connection"))
 		startTime = time.Now()
