@@ -598,3 +598,35 @@ func TestNewTasks(t *testing.T) {
 	_, err = newTasks(&Spec{Operations: []Operation{{ID: getTaskOperation}, {ID: cancelTaskOperation}, {ID: "createBatch", TaskKind: TaskKindBatch}}}, nil)
 	assert.Error(t, err)
 }
+
+func TestLoadBatchPaginatesWithoutXTotal(t *testing.T) {
+	const totalTasks = batchPageSize + 5
+	all := make([]ffmateTask, totalTasks)
+	for i := range all {
+		all[i] = ffmateTask{UUID: fmt.Sprintf("task-%d", i+1), Status: ffmateDoneSuccessful}
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+		perPage, _ := strconv.Atoi(r.URL.Query().Get("perPage"))
+		start := page * perPage
+		end := min(start+perPage, len(all))
+		var slice []ffmateTask
+		if start < len(all) {
+			slice = all[start:end]
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"uuid": "batch-no-total", "tasks": slice})
+	}))
+	t.Cleanup(srv.Close)
+
+	spec, err := LoadSpec()
+	require.NoError(t, err)
+	client, err := NewClient(srv.URL, spec.BasePath, "")
+	require.NoError(t, err)
+	ts, err := newTasks(spec, client)
+	require.NoError(t, err)
+
+	snap, err := ts.loadBatch(context.Background(), "batch-no-total")
+	require.NoError(t, err)
+	assert.Equal(t, fmt.Sprintf("%d/%d tasks done: %d DONE_SUCCESSFUL", totalTasks, totalTasks, totalTasks), snap.task.StatusMessage)
+}

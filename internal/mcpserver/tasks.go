@@ -460,8 +460,10 @@ func (t *tasks) loadBatch(ctx context.Context, uuid string) (*snapshot, error) {
 		}
 		raw = append(raw, batch.Tasks...)
 
-		total, _ := strconv.Atoi(res.Header.Get("X-Total"))
-		if len(batch.Tasks) < batchPageSize || len(raw) >= total {
+		if len(batch.Tasks) < batchPageSize {
+			break
+		}
+		if total, err := strconv.Atoi(res.Header.Get("X-Total")); err == nil && len(raw) >= total {
 			break
 		}
 	}
