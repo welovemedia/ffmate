@@ -1,123 +1,158 @@
 <p align="center">
-  <img style="text: center" src="internal/service/tray/assets/icon.png" />
+  <img src="internal/service/tray/assets/icon.png" alt="FFmate logo" width="128" />
+</p>
+
+<h1 align="center">FFmate</h1>
+
+<p align="center">
+  <strong>The self-hosted FFmpeg automation server.</strong><br/>
+  Queue transcoding tasks through a REST API, watch folders, call webhooks and follow everything in a Web UI.
 </p>
 
 <p align="center">
-    <a href="https://github.com/welovemedia/ffmate/releases"><img src="https://img.shields.io/github/v/release/welovemedia/ffmate?include_prereleases" alt="Version"/></a>
-    <a href="https://github.com/welovemedia/ffmate/actions"><img src="https://github.com/welovemedia/ffmate/workflows/CI/badge.svg" alt="Build Status"/></a>
-    <a href="https://coveralls.io/github/welovemedia/ffmate?branch=main"><img src="https://coveralls.io/repos/github/welovemedia/ffmate/badge.svg?branch=main" alt="Coverage Status"/></a>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="https://docs.ffmate.io">Documentation</a> ·
+  <a href="https://github.com/welovemedia/ffmate/releases">Releases</a> ·
+  <a href="https://discord.gg/NzfeHn37jT">Discord</a>
 </p>
 
 <p align="center">
-    <a href="https://github.com/welovemedia/ffmate/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPL--v3-green" alt="License"/></a>
-    <a href="https://pkg.go.dev/github.com/welovemedia/ffmate/v2"><img src="https://pkg.go.dev/badge/github.com/welovemedia/ffmate/v2.svg" alt="Go Reference"></a>
+    <a href="https://github.com/welovemedia/ffmate/releases"><img src="https://img.shields.io/github/v/release/welovemedia/ffmate" alt="Latest release"/></a>
+    <a href="https://github.com/welovemedia/ffmate/actions"><img src="https://github.com/welovemedia/ffmate/workflows/CI/badge.svg" alt="Build status"/></a>
+    <a href="https://coveralls.io/github/welovemedia/ffmate?branch=main"><img src="https://coveralls.io/repos/github/welovemedia/ffmate/badge.svg?branch=main" alt="Coverage"/></a>
+    <a href="https://github.com/welovemedia/ffmate/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-AGPL--v3-green" alt="License: AGPL-3.0"/></a>
+    <a href="https://pkg.go.dev/github.com/welovemedia/ffmate/v2"><img src="https://pkg.go.dev/badge/github.com/welovemedia/ffmate/v2.svg" alt="Go reference"></a>
     <a href="https://discord.gg/NzfeHn37jT"><img src="https://img.shields.io/discord/1330908876912066650?logo=discord" alt="Discord"/></a>
 </p>
 
+<p align="center">
+  <img src=".github/assets/ffmate-web-ui-dashboard.webp" alt="The FFmate Web UI dashboard, with tasks queued, running and done" width="900" />
+</p>
 
-## FFmate
+## What is FFmate?
 
-FFmate is an automation layer on top of [FFmpeg](https://ffmpeg.org/). It simplifies transcoding and works as an extensible engine for custom media workflows. Applications and services can use FFmpeg through a REST API, event-driven webhooks, and pre- and post-processing scripts.
+FFmate is an automation layer on top of [FFmpeg](https://ffmpeg.org/). You keep writing the FFmpeg commands you already know. FFmate runs them for you in a queue, retries them when they fail, and tells your other systems when they are done.
 
-FFmate fits custom media processing pipelines, transcoding inside existing systems, and tools built around FFmpeg.
+It is a single binary with a built-in Web UI. It runs on Windows, macOS, Linux, Docker and Kubernetes, and stores its data in SQLite, or in PostgreSQL when several FFmate instances work together as a cluster.
 
-## Core features
+Typical uses:
 
-- **REST API** – Create and control tasks, presets, watchfolders and webhooks from any app or script
-- **Queueing System** – Submit as many tasks as you like; they wait in a queue and run by priority, with a limit on how many run at the same time
-- **MCP Server** – Let AI agents control FFmate end to end
-- **Cluster Support** – Run multiple FFmate instances on different machines, even in different locations, that share one PostgreSQL database for scaling and redundancy
-- **Labels** – Decide which cluster instances take which tasks, for example only those with a GPU
-- **Automatic Retries** – Set how many times a failed task is retried
-- **Wildcards** – Insert file names, dates, metadata and more into commands, file paths and scripts
-- **Webhook Notifications** – Get real-time updates when a task, batch, preset or watchfolder changes, so external workflows can react
-- **Watchfolders** – Detect and process new files automatically as they appear in a directory
-- **Pre/Post Processing** – Run custom commands or scripts before and after transcoding
-- **Preconfigured Presets** – 20 ready-to-use presets for common workflows, plus your own
-- **Web UI** – Follow tasks live, manage presets, watchfolders and webhooks, see every instance and read logs in the browser
-- **Monitoring** – Health endpoint to check each instance is up and ready, plus core metrics for Prometheus
-- **API Keys** – Give each app, script or AI agent its own key with `read` or `write` access
-- **Runs Everywhere** – Windows, macOS, Linux and Docker
+- **Transcoding inside your own app.** Send FFmpeg tasks to the REST API and get the result back by webhook.
+- **Drop folders.** Point a watchfolder at a directory and every new file is processed with a preset.
+- **Render and encode farms.** Run FFmate instances on several machines with one PostgreSQL database, and send GPU work only to the instances with a GPU.
+- **AI agents.** Let Claude or any other MCP client queue and monitor tasks through the built-in MCP server.
+
+## Quick start
+
+### 1. Install
+
+| Platform | Install |
+| --- | --- |
+| macOS | `brew install ffmate` |
+| Debian, Ubuntu | Download the `.deb` from [Releases](https://github.com/welovemedia/ffmate/releases), then `sudo apt install ./ffmate_<version>_amd64.deb` |
+| Fedora, RHEL, Rocky | Download the `.rpm` from [Releases](https://github.com/welovemedia/ffmate/releases), then `sudo dnf install ./ffmate-<version>-1.x86_64.rpm` |
+| Windows, other Linux | Download the `.zip` or `.tar.gz` for your system from [Releases](https://github.com/welovemedia/ffmate/releases) and unpack it |
+| Docker | `ghcr.io/welovemedia/ffmate` (see below) |
+| Kubernetes | The official [Helm chart](https://docs.ffmate.io/docs/kubernetes) |
+
+FFmate needs FFmpeg. The Docker image ships with it, and the `.deb` and `.rpm` packages install it as a recommended package (on Fedora, RHEL and Rocky only if [RPM Fusion](https://rpmfusion.org/) is enabled). Everywhere else, install FFmpeg first, for example with `brew install ffmpeg`, and make sure it is in your `PATH`, or point FFmate at it with `--ffmpeg`.
+
+### 2. Start FFmate
+
+```bash
+ffmate server --host 127.0.0.1
+```
+
+Or with Docker:
+
+```bash
+docker run -it --rm \
+  -p 127.0.0.1:3000:3000 \
+  -v $(pwd)/media:/media \
+  -v $(pwd)/ffmate-data:/app/db \
+  ghcr.io/welovemedia/ffmate:latest
+```
+
+The `media` folder is where the container reads and writes your files, and `ffmate-data` keeps the database between restarts.
+
+Open the Web UI at [http://localhost:3000/ui](http://localhost:3000/ui).
+
+> [!WARNING]
+> Without `--host 127.0.0.1`, FFmate listens on every network interface, and with `-p 3000:3000` Docker publishes it on every interface too. FFmate has no password by default, and tasks can run [pre- and post-processing scripts](https://docs.ffmate.io/docs/pre-post-processing), so anyone who can reach the port can run commands on that machine. When other machines need access, turn on `--basic-auth` and limit access with a firewall. Never expose FFmate directly to the internet. Details are in [Getting Started](https://docs.ffmate.io/docs/getting-started).
+
+> [!NOTE]
+> FFmate sends anonymous usage data to `telemetry.ffmate.io`: its version, operating system, a few settings, counts of tasks, presets, watchfolders, webhooks and API calls, and which Web UI pages are opened. FFmpeg commands, file paths and media are not sent. Turn it off with `ffmate server --send-telemetry=false`. In Docker, add `/app/ffmate server --database=/app/db/sqlite.db --send-telemetry=false` after the image name. See [`--send-telemetry`](https://docs.ffmate.io/docs/flags#send-telemetry).
+
+### 3. Run your first task
+
+This task needs no video of your own. FFmpeg's `testsrc` creates a 10-second test pattern:
+
+```bash
+curl -X POST http://localhost:3000/api/v1/tasks \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "My first task",
+    "command": "-y -f lavfi -i testsrc=duration=10:size=1280x720:rate=30 -c:v libx264 -preset fast -crf 23 ${OUTPUT_FILE}",
+    "outputFile": "videos/output.mp4"
+  }'
+```
+
+Watch it go from `QUEUED` to `DONE_SUCCESSFUL` in the Web UI. FFmate writes `videos/output.mp4` in the folder you started it from. In Docker, set `outputFile` to `/media/output.mp4`, and the file appears in your `media` folder.
+
+To convert your own file, add `"inputFile": "/path/to/video.mov"` and use `-i ${INPUT_FILE}` in the command. [Getting Started](https://docs.ffmate.io/docs/getting-started) continues with presets, watchfolders and webhooks.
+
+## Features
+
+- **REST API**: create and control tasks, batches, presets, watchfolders and webhooks from any app or script. Swagger is at `/swagger`.
+- **Queue**: tasks wait in a queue and run by priority, with a limit on how many run at the same time.
+- **Web UI**: follow tasks live, manage presets, watchfolders and webhooks, see every FFmate instance and read logs.
+- **Watchfolders**: process new files automatically as they appear in a directory.
+- **Webhooks**: get notified when a task, batch, preset or watchfolder changes.
+- **Pre- and post-processing**: run your own scripts before and after FFmpeg, for example to fetch, check or upload files.
+- **Presets**: 20 ready-to-use presets for common formats, plus your own.
+- **Wildcards**: insert file names, dates, metadata and more into commands, paths and scripts.
+- **Automatic retries**: retry a failed task as often as you like.
+- **Clusters**: run FFmate instances on several machines with one PostgreSQL database, and use labels to decide which instance takes which task.
+- **MCP server**: let AI agents control FFmate end to end.
+- **API keys**: give each app, script or agent its own key with `read` or `write` access.
+- **Monitoring**: `/health` for liveness and readiness checks and `/metrics` for Prometheus.
+- **Backup and restore**: `ffmate backup export` and `ffmate backup restore`, for example to move from SQLite to PostgreSQL.
 
 ## Documentation
 
-The documentation covers the API, the Web UI and real-world examples: [https://docs.ffmate.io](https://docs.ffmate.io)
+Everything is documented at **[docs.ffmate.io](https://docs.ffmate.io)**. Good places to start:
 
-## Getting started for developers
+- [Getting Started](https://docs.ffmate.io/docs/getting-started): install, first task, Docker and Docker Compose
+- [Tasks](https://docs.ffmate.io/docs/tasks), [Presets](https://docs.ffmate.io/docs/presets), [Watchfolders](https://docs.ffmate.io/docs/watchfolder) and [Webhooks](https://docs.ffmate.io/docs/webhooks)
+- [Web UI](https://docs.ffmate.io/docs/web-ui)
+- [Clustering](https://docs.ffmate.io/docs/clustering) and [Kubernetes](https://docs.ffmate.io/docs/kubernetes)
+- [MCP server](https://docs.ffmate.io/docs/mcp) for AI agents
+- [Command-line flags](https://docs.ffmate.io/docs/flags)
+- [Release notes](https://docs.ffmate.io/docs/release-notes), including breaking changes for each version
 
-### Prerequisites
+## Integrate FFmate
 
-*   FFmpeg, installed and in `$PATH`.
-*   Git, for cloning the repository.
-*   A scripting language such as Python, Bash or Node.js for pre- and post-processing scripts.
+- **From your application**: submit tasks with `POST /api/v1/tasks`, or many at once with `POST /api/v1/batches`, and receive status updates with `/api/v1/webhooks`. Give each integration its own API key.
+- **Custom logic around FFmpeg**: set `scriptPath` and `sidecarPath` in `preProcessing` or `postProcessing` on a task or preset.
+- **Your own dashboard**: the Web UI only uses the public REST API and the WebSocket at `/api/v1/ws`, which sends live updates for tasks, presets, watchfolders, webhooks, settings, FFmate instances and logs.
+- **AI agents**: `ffmate mcp stdio --server http://localhost:3000` or `ffmate mcp http --server http://localhost:3000` (listens on `127.0.0.1:3001`). Each release also ships an `.mcpb` bundle for MCP clients that support it.
 
-To build from source, you also need:
+## Build from source
 
-*   Go 1.27.5 or newer.
-*   Node.js and pnpm, to build the Web UI.
+You need Go 1.27.5 or newer, Node.js and pnpm (for the Web UI), and FFmpeg in your `PATH`.
 
-### Installation and setup
-
-There are four options.
-
-1.  Use a pre-compiled binary:
-    *   Download the archive for your system from [GitHub Releases](https://github.com/welovemedia/ffmate/releases), for example `ffmate_Linux_x86_64.tar.gz`. Windows archives are `.zip`.
-    *   Unpack it: `tar -xzf ffmate_Linux_x86_64.tar.gz`
-    *   Optionally move the `ffmate` binary to a directory in your `$PATH`.
-    *   Start FFmate: `./ffmate server`
-
-2.  Install the `.deb` or `.rpm` package (Linux, amd64 and arm64):
-    *   Download the package for your system from [GitHub Releases](https://github.com/welovemedia/ffmate/releases) and install it with `sudo apt install ./ffmate_<version>_amd64.deb` or `sudo dnf install ./ffmate-<version>-1.x86_64.rpm`. This installs `ffmate` to `/usr/bin` and FFmpeg as a recommended package (on RHEL, Rocky and Fedora only if [RPM Fusion](https://rpmfusion.org/) is enabled).
-    *   Start FFmate: `ffmate server`
-    *   To update, install the newer package the same way.
-
-3.  Build from source:
-    *   Clone the repository with its Web UI submodule:
-        ```bash
-        git clone --recurse-submodules https://github.com/welovemedia/ffmate.git
-        cd ffmate
-        ```
-    *   Build the Web UI. Without this step, `/ui` shows a placeholder page:
-        ```bash
-        make build+frontend
-        ```
-    *   Build the binary:
-        ```bash
-        go build -o ffmate main.go
-        ```
-    *   Start FFmate. For development, turn on debug logging:
-        ```bash
-        ./ffmate server --debug="debug:*"
-        ```
-
-4.  Use the Docker image (Alpine with FFmpeg, bash, jq and curl; on amd64 it also includes the Intel media driver for hardware HEVC):
-    ```bash
-    docker run -p 3000:3000 -v ffmate-db:/app/db ghcr.io/welovemedia/ffmate
-    ```
-    Configure the container with the `PORT`, `DATABASE`, `MAX_CONCURRENT_TASKS`, `IDENTIFIER` and `DEBUGO` environment variables.
-
-The API is available at `http://localhost:3000/api/v1` and the Web UI at `http://localhost:3000/ui`. Swagger is at `/swagger`, the health check at `/health` and Prometheus metrics at `/metrics`.
-
-Useful `server` flags (see `./ffmate server --help` for all):
-
-*   `--database`: path to the SQLite file (default `~/.ffmate/db.sqlite`), or a `postgresql://` URI to run in cluster mode.
-*   `--port`, `--host`: where to listen (default `0.0.0.0:3000`).
-*   `--max-concurrent-tasks`: how many tasks run at the same time (default `3`).
-*   `--labels`: comma-separated labels for this instance, used to route tasks in a cluster.
-*   `--basic-auth`: enable authentication in the form `username:password`. API keys are managed under `/api/v1/apikeys` with these credentials.
-*   `--ffmpeg`: path to the FFmpeg binary, if it is not in `$PATH`.
-
-To let AI agents control a running instance, start the MCP server with `./ffmate mcp stdio --server http://localhost:3000` or `./ffmate mcp http --server http://localhost:3000` (listens on `127.0.0.1:3001`). Each release also ships an `.mcpb` bundle for MCP clients that support it.
-
-### Extension points
-
-*   Integrating with an existing application: submit tasks with `/api/v1/tasks` (or several at once with `/api/v1/batches`) and use `/api/v1/webhooks` to get status updates back. Give each integration its own API key with `read` or `write` access.
-*   Custom logic around transcoding: set `scriptPath` and `sidecarPath` inside `preProcessing` or `postProcessing` in task and preset requests.
-*   Custom dashboard or UI: the Web UI only uses the public REST API and a WebSocket at `/api/v1/ws`. The WebSocket sends live updates for tasks, presets, watchfolders, webhooks and their executions, settings, FFmate instances and logs.
-*   Ingestion workflows: create watchfolders with `/api/v1/watchfolders` and presets that run the custom processing.
-*   AI agents: `ffmate mcp` exposes the REST API as MCP tools, so agents can queue and monitor tasks and manage presets, watchfolders, webhooks and settings.
+```bash
+git clone --recurse-submodules https://github.com/welovemedia/ffmate.git
+cd ffmate
+make build+frontend          # build the Web UI; without it, /ui shows a placeholder
+go build -o ffmate main.go
+./ffmate server --debug="debug:*"
+```
 
 ## Internals and code structure
+
+<details>
+<summary>Architecture diagram and repository layout</summary>
 
 FFmate is a Go application.
 
@@ -173,7 +208,7 @@ graph TD
 Repository layout:
 
 *   `main.go` sets the version and starts the CLI.
-*   `cmd/` holds the CLI commands (`server`, `mcp`, `update`, `version`), built with Cobra.
+*   `cmd/` holds the CLI commands (`server`, `mcp`, `backup`, `update`, `version`), built with Cobra.
 *   `internal/` holds the application code. Other projects cannot import it.
     *   `controller/` has the HTTP handlers (Goyave) and the API routes, one package per feature. It also serves the Web UI, Swagger, health, metrics and the WebSocket.
     *   `service/` has the logic for each feature: tasks, presets, watchfolders, webhooks, API keys, clients, settings, updates, telemetry, the system tray and the WebSocket. The task queue is in `service/task`, the `ffmpeg` wrapper in `service/ffmpeg`.
@@ -198,12 +233,14 @@ Good places to start:
 *   Task processing, FFmpeg handling and pre/post-processing in `internal/service/task/` and `internal/service/ffmpeg/`.
 *   Web UI in `ui/`.
 
+</details>
+
 ## Contributing
 
 Contributions are welcome.
 
-1.  Check the existing [GitHub Issues](https://github.com/welovemedia/ffmate/issues), or talk about your idea on Discord first.
-2.  Fork the repository, clone your fork and build from source as described above.
+1.  Check the existing [GitHub Issues](https://github.com/welovemedia/ffmate/issues), or talk about your idea on [Discord](https://discord.gg/NzfeHn37jT) first.
+2.  Fork the repository, clone your fork and [build from source](#build-from-source).
 3.  Create a branch, for example `git checkout -b feature/my-change`.
 4.  Write the code and add tests where they make sense.
 5.  Run `go fmt ./...`, `go vet ./...`, `make lint` and `make test`.
@@ -212,8 +249,8 @@ Contributions are welcome.
 
 ## Community and support
 
-*   Discord: join the [FFmate community](https://discord.gg/NzfeHn37jT) to talk about extending FFmate, ask technical questions and share projects.
-*   GitHub: report bugs and propose enhancements in [GitHub Issues](https://github.com/welovemedia/ffmate/issues).
+*   **Discord**: join the [FFmate community](https://discord.gg/NzfeHn37jT) to ask questions, talk about extending FFmate and share what you built.
+*   **GitHub Issues**: report bugs and propose features in [GitHub Issues](https://github.com/welovemedia/ffmate/issues).
 
 ## Sponsor
 
@@ -221,4 +258,4 @@ FFmate is created and maintained by developers and product managers at [MoovIT G
 
 ## License
 
-FFmate is licensed under the AGPL-3.0. See the [LICENSE](LICENSE) file for details.
+FFmate is licensed under the [AGPL-3.0](LICENSE).
