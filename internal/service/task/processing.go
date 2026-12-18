@@ -276,7 +276,7 @@ func (s *Service) handleScriptExecution(task *model.Task, processor *dto.PrePost
 }
 
 func (s *Service) reimportSidecarIfNeeded(task *model.Task, processor *dto.PrePostProcessing, processorType string) error {
-	if processorType != "pre" || processor.SidecarPath == nil || processor.SidecarPath.Raw == "" || !processor.ImportSidecar {
+	if processor.Error != "" || processorType != "pre" || processor.SidecarPath == nil || processor.SidecarPath.Raw == "" || !processor.ImportSidecar {
 		return nil
 	}
 	data, err := os.ReadFile(processor.SidecarPath.Resolved)

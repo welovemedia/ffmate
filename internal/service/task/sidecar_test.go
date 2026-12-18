@@ -82,3 +82,28 @@ func TestReimportSidecarKeepsAbsentFields(t *testing.T) {
 	assert.Equal(t, "/in.mp4", task.InputFile.Raw)
 	assert.Equal(t, []model.Label{{Value: "cpu"}}, task.Labels)
 }
+
+func TestReimportSidecarSkippedWhenProcessorHasError(t *testing.T) {
+	sidecar := filepath.Join(t.TempDir(), "side.json")
+	assert.NoError(t, os.WriteFile(sidecar, []byte(`{"name": "should-not-apply"}`), 0600))
+
+	processor := &dto.PrePostProcessing{
+		SidecarPath:   &dto.RawResolved{Raw: sidecar, Resolved: sidecar},
+		ImportSidecar: true,
+		Error:         "script failed (exit code: 1)",
+	}
+	task := &model.Task{
+		Name:          "original-name",
+		PreProcessing: processor,
+	}
+
+	assert.NoError(t, (&Service{}).reimportSidecarIfNeeded(task, processor, "pre"))
+	assert.Equal(t, "original-name", task.Name)
+
+	missingProcessor := &dto.PrePostProcessing{
+		SidecarPath:   &dto.RawResolved{Raw: filepath.Join(t.TempDir(), "missing.json"), Resolved: filepath.Join(t.TempDir(), "missing.json")},
+		ImportSidecar: true,
+		Error:         "failed to write sidecar: permission denied",
+	}
+	assert.NoError(t, (&Service{}).reimportSidecarIfNeeded(task, missingProcessor, "pre"))
+}
