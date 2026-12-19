@@ -271,19 +271,17 @@ func (s *Service) GetBatch(uuid string, page int, perPage int) (*dto.Batch, int6
 	}, count, err
 }
 
-var presetCache = sync.Map{}
+func (s *Service) Add(newTask *dto.NewTask, source dto.TaskSource, batch string) (*model.Task, error) {
+	return s.add(newTask, source, batch, nil)
+}
 
-func (s *Service) Add(newTask *dto.NewTask, source dto.TaskSource, batch string) (*model.Task, error) { // nolint:gocyclo
+func (s *Service) add(newTask *dto.NewTask, source dto.TaskSource, batch string, presets map[string]*model.Preset) (*model.Task, error) { // nolint:gocyclo
 	if newTask.Preset != "" {
 		var preset *model.Preset
 		var err error
 
-		// add preset cache for batch creation
-		if batch != "" {
-			p, ok := presetCache.Load(batch)
-			if ok {
-				preset = p.(*model.Preset)
-			}
+		if presets != nil {
+			preset = presets[newTask.Preset]
 		}
 		if preset == nil {
 			preset, err = s.presetService.Get(newTask.Preset)
@@ -291,8 +289,8 @@ func (s *Service) Add(newTask *dto.NewTask, source dto.TaskSource, batch string)
 				return nil, err
 			}
 
-			if preset != nil {
-				presetCache.Store(batch, preset)
+			if preset != nil && presets != nil {
+				presets[newTask.Preset] = preset
 			}
 		}
 
@@ -405,17 +403,15 @@ func (s *Service) Add(newTask *dto.NewTask, source dto.TaskSource, batch string)
 
 func (s *Service) AddBatch(newBatch *dto.NewBatch) (*dto.Batch, error) {
 	batchUUID := uuid.NewString()
+	presets := make(map[string]*model.Preset)
 	tasks := []model.Task{}
 	for _, task := range newBatch.Tasks {
-		t, err := s.Add(task, "api", batchUUID)
+		t, err := s.add(task, "api", batchUUID, presets)
 		if err != nil {
 			return nil, err
 		}
 		tasks = append(tasks, *t)
 	}
-
-	// clear preset cache
-	presetCache.Delete(batchUUID)
 
 	// transform each task to its DTO
 	var taskDTOs = []*dto.Task{}
