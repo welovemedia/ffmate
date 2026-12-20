@@ -288,29 +288,34 @@ func (s *Service) shellwordsUnicodeSafe(input string) ([]string, error) {
 	var args []string
 	var current strings.Builder
 	inQuotes := false
+	hasToken := false
 	var quoteChar rune
 
 	for _, r := range input {
 		switch {
 		case unicode.IsSpace(r) && !inQuotes:
-			if current.Len() > 0 {
+			if hasToken {
 				args = append(args, current.String())
 				current.Reset()
+				hasToken = false
 			}
 		case r == '"' || r == '\'':
 			if inQuotes && r == quoteChar {
 				inQuotes = false
 			} else if !inQuotes {
 				inQuotes = true
+				hasToken = true
 				quoteChar = r
 			} else {
 				current.WriteRune(r)
+				hasToken = true
 			}
 		default:
 			current.WriteRune(r)
+			hasToken = true
 		}
 	}
-	if current.Len() > 0 {
+	if hasToken {
 		args = append(args, current.String())
 	}
 	if inQuotes {
