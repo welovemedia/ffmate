@@ -55,3 +55,43 @@ func TestShellwordsUnicodeSafeMatchesPosixForQuotedArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestShellwordsUnicodeSafePreservesEmptyQuotedArgs(t *testing.T) {
+	s := &Service{}
+
+	cases := []struct {
+		cmd  string
+		want []string
+	}{
+		{
+			cmd:  `-i '' -y out.mp4`,
+			want: []string{"-i", "", "-y", "out.mp4"},
+		},
+		{
+			cmd:  `-metadata title ""`,
+			want: []string{"-metadata", "title", ""},
+		},
+		{
+			cmd:  `-metadata title='' -y ""`,
+			want: []string{"-metadata", "title=", "-y", ""},
+		},
+	}
+
+	for _, tc := range cases {
+		posix, err := shellwords.NewParser().Parse(tc.cmd)
+		if err != nil {
+			t.Fatalf("posix Parse(%q): %v", tc.cmd, err)
+		}
+		if !reflect.DeepEqual(posix, tc.want) {
+			t.Errorf("posix Parse(%q) = %#v, want %#v", tc.cmd, posix, tc.want)
+		}
+
+		win, err := s.shellwordsUnicodeSafe(tc.cmd)
+		if err != nil {
+			t.Fatalf("windows shellwordsUnicodeSafe(%q): %v", tc.cmd, err)
+		}
+		if !reflect.DeepEqual(win, tc.want) {
+			t.Errorf("windows shellwordsUnicodeSafe(%q) = %#v, want %#v", tc.cmd, win, tc.want)
+		}
+	}
+}
