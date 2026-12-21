@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 
@@ -250,4 +251,33 @@ func TestInstructions(t *testing.T) {
 		}
 		assert.True(t, tools[m[1]], "unknown tool %q in the instructions", m[1])
 	}
+}
+
+func TestDiscoverMetadataAndCaching(t *testing.T) {
+	server, err := New(Options{Server: "http://127.0.0.1:1", Version: "2.4.0"})
+	require.NoError(t, err)
+	srv := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true}))
+	t.Cleanup(srv.Close)
+	c := &httpRPC{url: srv.URL, version: "2026-07-28"}
+
+	discover := resultOf(t, c.call(t, "server/discover", map[string]any{"_meta": requestMeta(false)}))
+	assert.InDelta(t, 300000, discover["ttlMs"], 0)
+	assert.Equal(t, "public", discover["cacheScope"])
+	capabilities := discover["capabilities"].(map[string]any)
+	assert.Contains(t, capabilities, "tools")
+	assert.NotEqual(t, true, capabilities["tools"].(map[string]any)["listChanged"], "the tools never change")
+	assert.NotContains(t, capabilities, "logging")
+	assert.Contains(t, capabilities["extensions"], tasksExtension)
+
+	info := discover["_meta"].(map[string]any)["io.modelcontextprotocol/serverInfo"].(map[string]any)
+	assert.Equal(t, "FFmate", info["title"])
+	assert.Equal(t, "2.4.0", info["version"])
+	assert.NotEmpty(t, info["description"])
+	assert.Equal(t, "https://ffmate.io", info["websiteUrl"])
+	icon := info["icons"].([]any)[0].(map[string]any)
+	assert.True(t, strings.HasPrefix(icon["src"].(string), "https://"), "the icon is referenced, not embedded")
+
+	tools := resultOf(t, c.call(t, "tools/list", map[string]any{"_meta": requestMeta(false)}))
+	assert.InDelta(t, 300000, tools["ttlMs"], 0)
+	assert.Equal(t, "public", tools["cacheScope"])
 }
