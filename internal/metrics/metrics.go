@@ -67,7 +67,6 @@ var (
 	PresetsCreated = counter("presets_created_total", "Number of created presets")
 	PresetsUpdated = counter("presets_updated_total", "Number of updated presets")
 	PresetsDeleted = counter("presets_deleted_total", "Number of deleted presets")
-	PresetsGlobal  = counterVec("presets_global_total", "Number of presets created or updated from a global preset", "name")
 
 	WebhooksCreated = counter("webhooks_created_total", "Number of created webhooks")
 	WebhooksUpdated = counter("webhooks_updated_total", "Number of updated webhooks")
@@ -203,6 +202,10 @@ var (
 // Umami counts UI analytics events; labels are not bounded, so it is only sent with telemetry
 var Umami = counterVec("umami_total", "Number of requests coming from umami", "url", "screen", "language")
 
+// PresetsGlobal counts presets created or updated from a global preset; the name is free text sent by
+// API clients (not bounded), so it is only sent with telemetry
+var PresetsGlobal = counterVec("presets_global_total", "Number of presets created or updated from a global preset", "name")
+
 // Legacy telemetry series. They keep the label shape and semantics of the historic telemetry payload
 // (see telemetry.go), which differ from the Prometheus metrics replacing them on /metrics.
 var (
@@ -218,7 +221,7 @@ var (
 var exposed = []prometheus.Collector{
 	BatchesCreated, BatchesFinished,
 	TasksCreated, TasksDeleted, TasksUpdated, TasksCanceled, TasksRestarted,
-	PresetsCreated, PresetsUpdated, PresetsDeleted, PresetsGlobal,
+	PresetsCreated, PresetsUpdated, PresetsDeleted,
 	WebhooksCreated, WebhooksUpdated, WebhooksDeleted,
 	WatchfoldersCreated, WatchfoldersUpdated, WatchfoldersDeleted,
 
@@ -243,5 +246,5 @@ func init() {
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 		collectors.NewBuildInfoCollector(),
 	)
-	telemetryRegistry.MustRegister(Umami, LegacyRestAPI, LegacyPreProcessing, LegacyPostProcessing)
+	telemetryRegistry.MustRegister(Umami, PresetsGlobal, LegacyRestAPI, LegacyPreProcessing, LegacyPostProcessing)
 }
