@@ -240,7 +240,6 @@ func (s *Service) listenCluster() {
 				continue
 			}
 
-			metrics.ClusterNotifyBytes.WithLabelValues("received").Add(float64(len(n.Extra)))
 			compressed, err := base64.StdEncoding.DecodeString(n.Extra)
 			if err != nil {
 				metrics.ClusterNotifyErrors.WithLabelValues("decode").Inc()
@@ -261,8 +260,10 @@ func (s *Service) listenCluster() {
 				continue
 			}
 
+			// postgres also delivers our own notifications; they are neither counted nor broadcast again
 			if payload.Client != session {
 				metrics.ClusterNotifyReceived.Inc()
+				metrics.ClusterNotifyBytes.WithLabelValues("received").Add(float64(len(n.Extra)))
 				debug.Websocket.Debug("> %s from %s (size: %db)", payload.Subject, payload.Client, len(n.Extra))
 
 				// remove self from external clients
