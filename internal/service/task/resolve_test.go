@@ -102,3 +102,32 @@ func TestOutputFileUsesResolvedInputFile(t *testing.T) {
 	s.prepareTaskFiles(task)
 	assert.Equal(t, filepath.Join(dir, "re-intro.mkv"), task.OutputFile.Resolved)
 }
+
+func TestSidecarChangedInputOrMetadataReResolvesDependentFiles(t *testing.T) {
+	cfg.Set("ffmate.ffmpeg", "ffmpeg")
+	dir := t.TempDir()
+	sidecar := filepath.Join(dir, "side.json")
+	assert.NoError(t, os.WriteFile(sidecar, []byte(`{
+		"inputFile": {"raw": "`+filepath.Join(dir, "updated.mp4")+`"},
+		"metadata": {"tag": "final"}
+	}`), 0o600))
+
+	meta := dto.MetadataMap{"tag": "draft"}
+	processor := &dto.PrePostProcessing{SidecarPath: &dto.RawResolved{Raw: sidecar, Resolved: sidecar}, ImportSidecar: true}
+	task := &model.Task{
+		InputFile:  &dto.RawResolved{Raw: filepath.Join(dir, "initial.mp4")},
+		OutputFile: &dto.RawResolved{Raw: filepath.Join(dir, "${INPUT_FILE_BASENAME}-${METADATA_tag}.mkv")},
+		Command:    &dto.RawResolved{Raw: "-i ${INPUT_FILE} ${OUTPUT_FILE}"},
+		Metadata:   &meta,
+	}
+	s := &Service{}
+
+	s.resolveTaskFiles(task)
+	assert.Equal(t, filepath.Join(dir, "initial-draft.mkv"), task.OutputFile.Resolved)
+
+	assert.NoError(t, s.reimportSidecarIfNeeded(task, processor, "pre"))
+	s.prepareTaskFiles(task)
+
+	assert.Equal(t, filepath.Join(dir, "updated.mp4"), task.InputFile.Resolved)
+	assert.Equal(t, filepath.Join(dir, "updated-final.mkv"), task.OutputFile.Resolved)
+}
