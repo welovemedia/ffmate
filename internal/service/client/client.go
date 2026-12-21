@@ -104,6 +104,8 @@ func (s *Service) UpdateClientInfo(startLoop bool) {
 	if err == nil && first != nil {
 		client.Cluster = first.Cluster
 	}
+	// used by the ffmate_info metric and telemetry
+	cfg.Set("ffmate.cluster", client.Cluster)
 
 	// save client initially
 	s.client = client
