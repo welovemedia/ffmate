@@ -42,3 +42,30 @@ func TestOldestQueuedUsesLastQueueTime(t *testing.T) {
 	assert.InDelta(t, 600, snap.oldestQueued, 5, "created_at is the fallback")
 	assert.InDelta(t, 2, snap.tasks[dto.Queued], 0)
 }
+
+func TestClientStates(t *testing.T) {
+	db := testserver.New(t).DB()
+	repo := (&repository.Client{DB: db}).Setup()
+	(&repository.Task{DB: db}).Setup()
+
+	now := time.Now()
+	ms := func(ago time.Duration) int64 { return now.Add(-ago).UnixMilli() }
+	add := func(identifier string, lastSeen, stoppedAt int64) {
+		assert.NoError(t, db.Create(&model.Client{Identifier: identifier, Session: identifier, LastSeen: lastSeen, StoppedAt: stoppedAt}).Error)
+	}
+	add("online", ms(time.Second), 0)
+	add("crashed", ms(5*time.Minute), 0)
+	add("stopped", ms(5*time.Minute), ms(5*time.Minute))
+	add("gone", ms(8*24*time.Hour), 0)
+	add("renamed", ms(2*time.Minute), 0)
+
+	// a clean shutdown of "renamed" marks it as stopped; another process with the same identifier is not affected
+	assert.NoError(t, repo.MarkStopped("renamed", "other-session", ms(0)))
+	assert.NoError(t, repo.MarkStopped("renamed", "renamed", ms(2*time.Minute)))
+
+	snap, err := queryClusterState(db)
+	assert.NoError(t, err)
+	assert.InDelta(t, 1, snap.clientsOnline, 0)
+	assert.InDelta(t, 1, snap.clientsOffline, 0, "only the crashed instance is offline")
+	assert.InDelta(t, 3, snap.clientsStopped, 0, "cleanly stopped and long gone instances are stopped")
+}

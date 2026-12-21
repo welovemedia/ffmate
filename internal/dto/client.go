@@ -13,6 +13,8 @@ type Client struct {
 	MaxConcurrentTasks int    `json:"maxConcurrentTasks"`
 
 	LastSeen int64 `json:"lastSeen"`
+	// StoppedAt is the time the instance has been stopped cleanly (0 while running or after a crash)
+	StoppedAt int64 `json:"stoppedAt"`
 
 	Self bool `json:"self,omitempty"`
 }

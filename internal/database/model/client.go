@@ -19,6 +19,8 @@ type Client struct {
 	MaxConcurrentTasks int    `json:"maxConcurrentTasks"`
 
 	LastSeen int64 `json:"lastSeen"`
+	// StoppedAt is set when the instance has been stopped cleanly; 0 while it is running
+	StoppedAt int64 `json:"stoppedAt"`
 }
 
 func (c *Client) ToDTO() *dto.Client {
@@ -38,6 +40,7 @@ func (c *Client) ToDTO() *dto.Client {
 		FFMpeg:             c.FFMpeg,
 		MaxConcurrentTasks: c.MaxConcurrentTasks,
 		LastSeen:           c.LastSeen,
+		StoppedAt:          c.StoppedAt,
 	}
 
 	if c.Session == cfg.GetString("ffmate.session") {

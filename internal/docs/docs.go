@@ -1276,6 +1276,10 @@ const docTemplate = `{
                 "session": {
                     "type": "string"
                 },
+                "stoppedAt": {
+                    "description": "StoppedAt is the time the instance has been stopped cleanly (0 while running or after a crash)",
+                    "type": "integer"
+                },
                 "version": {
                     "type": "string"
                 }
