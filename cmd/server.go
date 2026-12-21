@@ -57,6 +57,13 @@ func init() {
 }
 
 func server(_ *cobra.Command, _ []string) {
+	if runAsWindowsService(runServer) {
+		return
+	}
+	runServer()
+}
+
+func runServer() {
 	// resolve database paths if needed
 	dbPath, err := resolveDatabase(viper.GetString("database"))
 	if err != nil {

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"regexp"
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"github.com/welovemedia/ffmate/v2/internal/cfg"
@@ -31,6 +32,17 @@ import (
 	"goyave.dev/goyave/v5/middleware/parse"
 )
 
+// running is the server started by [Init], to stop it with [Stop]
+var running atomic.Pointer[goyave.Server]
+
+// Stop stops the server started by [Init] (as SIGINT / SIGTERM do) and returns once it has stopped.
+// It is used where there are no signals, eg. when Windows stops the ffmate service.
+func Stop() {
+	if server := running.Load(); server != nil {
+		server.Stop()
+	}
+}
+
 func Init(options goyave.Options) {
 	// create a new Goyave instance
 	options.Logger = nil
@@ -39,6 +51,7 @@ func Init(options goyave.Options) {
 		debug.Log.Error("failed to initiaize goyave: %v", err)
 		os.Exit(1)
 	}
+	running.Store(server)
 
 	// give db info for slow database connections
 	debug.Log.Info(fmt.Sprintf("%s version %s", server.Config().GetString("app.name"), server.Config().GetString("app.version")))
