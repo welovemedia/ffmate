@@ -6,6 +6,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
+	"github.com/welovemedia/ffmate/v2/internal/cfg"
 )
 
 func TestRegistryGathers(t *testing.T) {
@@ -99,4 +100,20 @@ func TestStatusClass(t *testing.T) {
 	assert.Equal(t, "2xx", StatusClass(204))
 	assert.Equal(t, "5xx", StatusClass(503))
 	assert.Equal(t, "error", StatusClass(0))
+}
+
+func TestInstanceLabels(t *testing.T) {
+	if cfg.Has("ffmate.labels") {
+		previous := cfg.GetStringSlice("ffmate.labels")
+		defer cfg.Set("ffmate.labels", previous)
+	}
+	cfg.Set("ffmate.labels", []string{"gpu", "fast", "gpu", " "})
+
+	count := 0
+	for _, m := range collect(instanceLabelsCollector{}) {
+		count++
+		assert.Equal(t, "label", m.GetLabel()[0].GetName())
+		assert.Contains(t, []string{"gpu", "fast"}, m.GetLabel()[0].GetValue())
+	}
+	assert.Equal(t, 2, count, "one series per distinct label")
 }
