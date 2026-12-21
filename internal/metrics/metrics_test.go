@@ -117,3 +117,35 @@ func TestInstanceLabels(t *testing.T) {
 	}
 	assert.Equal(t, 2, count, "one series per distinct label")
 }
+
+func TestLabelledSeriesStartAtZero(t *testing.T) {
+	families, err := Registry.Gather()
+	assert.NoError(t, err)
+	series := map[string]map[string]bool{}
+	for _, f := range families {
+		for _, m := range f.GetMetric() {
+			var labels []string
+			for _, l := range m.GetLabel() {
+				labels = append(labels, l.GetName()+"="+l.GetValue())
+			}
+			if series[f.GetName()] == nil {
+				series[f.GetName()] = map[string]bool{}
+			}
+			series[f.GetName()][strings.Join(labels, ",")] = true
+		}
+	}
+	for name, labels := range map[string][]string{
+		"ffmate_tasks_finished_total":               {"result=error,source=watchfolder", "result=canceled,source=api"},
+		"ffmate_tasks_failed_total":                 {"stage=interrupted", "stage=pre_processing"},
+		"ffmate_task_duration_seconds":              {"result=canceled"},
+		"ffmate_processing_runs_total":              {"result=error,stage=post"},
+		"ffmate_webhook_delivery_attempts_total":    {"status=5xx", "status=error"},
+		"ffmate_cluster_listener_events_total":      {"event=connection_attempt_failed"},
+		"ffmate_cluster_notification_bytes_total":   {"direction=received"},
+		"ffmate_websocket_broadcasts_dropped_total": {"queue=cluster"},
+	} {
+		for _, l := range labels {
+			assert.True(t, series[name][l], "%s{%s} exists from the start", name, l)
+		}
+	}
+}

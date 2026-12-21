@@ -306,6 +306,7 @@ var exposed = []prometheus.Collector{
 }
 
 func init() {
+	initZero()
 	Registry.MustRegister(exposed...)
 	Registry.MustRegister(
 		collectors.NewGoCollector(),
