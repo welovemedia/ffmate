@@ -257,6 +257,7 @@ func (s *Service) processWatchfolder(watchfolder *model.Watchfolder) {
 	interval := watchfolder.Interval
 	// name is the metrics label of this watchfolder; its series are removed when it is renamed or deleted
 	name := watchfolder.Name
+	metrics.InitWatchfolder(name)
 	defer func() { metrics.DeleteWatchfolder(name) }()
 	for {
 		duration := time.Duration(max(interval, 1)) * time.Second
@@ -283,6 +284,7 @@ func (s *Service) processWatchfolder(watchfolder *model.Watchfolder) {
 		if wf.Name != name {
 			metrics.DeleteWatchfolder(name)
 			name = wf.Name
+			metrics.InitWatchfolder(name)
 		}
 		if wf.Suspended {
 			debug.Watchfolder.Debug("watchfolder skipped as it is suspended (uuid: %s)", wf.UUID)
