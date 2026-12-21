@@ -35,14 +35,19 @@ const docTemplate = `{
                 "operationId": "listAPIKeys",
                 "parameters": [
                     {
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "the page of a pagination request (min 0)",
+                        "default": 0,
+                        "description": "Zero-based page index",
                         "name": "page",
                         "in": "query"
                     },
                     {
+                        "maximum": 100,
+                        "minimum": 1,
                         "type": "integer",
-                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "default": 100,
+                        "description": "Maximum number of results per page",
                         "name": "perPage",
                         "in": "query"
                     }
@@ -264,14 +269,19 @@ const docTemplate = `{
                         "required": true
                     },
                     {
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "the page of a pagination request (min 0)",
+                        "default": 0,
+                        "description": "Zero-based page index",
                         "name": "page",
                         "in": "query"
                     },
                     {
+                        "maximum": 100,
+                        "minimum": 1,
                         "type": "integer",
-                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "default": 100,
+                        "description": "Maximum number of results per page",
                         "name": "perPage",
                         "in": "query"
                     }
@@ -299,14 +309,19 @@ const docTemplate = `{
                 "operationId": "listClients",
                 "parameters": [
                     {
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "the page of a pagination request (min 0)",
+                        "default": 0,
+                        "description": "Zero-based page index",
                         "name": "page",
                         "in": "query"
                     },
                     {
+                        "maximum": 100,
+                        "minimum": 1,
                         "type": "integer",
-                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "default": 100,
+                        "description": "Maximum number of results per page",
                         "name": "perPage",
                         "in": "query"
                     }
@@ -376,14 +391,19 @@ const docTemplate = `{
                 "operationId": "listPresets",
                 "parameters": [
                     {
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "the page of a pagination request (min 0)",
+                        "default": 0,
+                        "description": "Zero-based page index",
                         "name": "page",
                         "in": "query"
                     },
                     {
+                        "maximum": 100,
+                        "minimum": 1,
                         "type": "integer",
-                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "default": 100,
+                        "description": "Maximum number of results per page",
                         "name": "perPage",
                         "in": "query"
                     }
@@ -596,14 +616,19 @@ const docTemplate = `{
                 "operationId": "listTasks",
                 "parameters": [
                     {
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "the page of a pagination request (min 0)",
+                        "default": 0,
+                        "description": "Zero-based page index",
                         "name": "page",
                         "in": "query"
                     },
                     {
+                        "maximum": 100,
+                        "minimum": 1,
                         "type": "integer",
-                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "default": 100,
+                        "description": "Maximum number of results per page",
                         "name": "perPage",
                         "in": "query"
                     },
@@ -619,6 +644,7 @@ const docTemplate = `{
                             "DONE_CANCELED"
                         ],
                         "type": "string",
+                        "default": "ALL",
                         "description": "filter tasks by status",
                         "name": "status",
                         "in": "query"
@@ -833,14 +859,19 @@ const docTemplate = `{
                 "operationId": "listWatchfolders",
                 "parameters": [
                     {
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "the page of a pagination request (min 0)",
+                        "default": 0,
+                        "description": "Zero-based page index",
                         "name": "page",
                         "in": "query"
                     },
                     {
+                        "maximum": 100,
+                        "minimum": 1,
                         "type": "integer",
-                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "default": 100,
+                        "description": "Maximum number of results per page",
                         "name": "perPage",
                         "in": "query"
                     }
@@ -999,14 +1030,19 @@ const docTemplate = `{
                 "operationId": "listWebhooks",
                 "parameters": [
                     {
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "the page of a pagination request (min 0)",
+                        "default": 0,
+                        "description": "Zero-based page index",
                         "name": "page",
                         "in": "query"
                     },
                     {
+                        "maximum": 100,
+                        "minimum": 1,
                         "type": "integer",
-                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "default": 100,
+                        "description": "Maximum number of results per page",
                         "name": "perPage",
                         "in": "query"
                     }
@@ -1070,14 +1106,19 @@ const docTemplate = `{
                 "operationId": "listWebhookExecutions",
                 "parameters": [
                     {
+                        "minimum": 0,
                         "type": "integer",
-                        "description": "the page of a pagination request (min 0)",
+                        "default": 0,
+                        "description": "Zero-based page index",
                         "name": "page",
                         "in": "query"
                     },
                     {
+                        "maximum": 100,
+                        "minimum": 1,
                         "type": "integer",
-                        "description": "the amount of results of a pagination request (min 1; max: 100)",
+                        "default": 100,
+                        "description": "Maximum number of results per page",
                         "name": "perPage",
                         "in": "query"
                     }
@@ -1258,7 +1299,9 @@ const docTemplate = `{
                 "labels": {
                     "type": "array",
                     "items": {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 32,
+                        "minLength": 1
                     }
                 },
                 "lastSeen": {
@@ -1317,23 +1360,56 @@ const docTemplate = `{
         },
         "dto.NewAPIKey": {
             "type": "object",
+            "required": [
+                "access",
+                "name"
+            ],
             "properties": {
                 "access": {
-                    "$ref": "#/definitions/dto.APIKeyAccess"
+                    "description": "Access level: 'read' allows GET endpoints only; 'write' allows full API access except API key management.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.APIKeyAccess"
+                        }
+                    ]
                 },
                 "name": {
-                    "type": "string"
+                    "description": "Human-readable name for the API key (max 255 characters).",
+                    "type": "string",
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "example": "CI transcoding bot"
                 }
             }
         },
         "dto.NewBatch": {
             "type": "object",
+            "required": [
+                "tasks"
+            ],
             "properties": {
                 "tasks": {
+                    "description": "Non-empty list of tasks to enqueue together under a single batch UUID.",
                     "type": "array",
+                    "minItems": 1,
                     "items": {
                         "$ref": "#/definitions/dto.NewTask"
                     }
+                }
+            }
+        },
+        "dto.NewPostProcessing": {
+            "type": "object",
+            "properties": {
+                "scriptPath": {
+                    "description": "Command executed on the FFmate host (supports wildcards; parsed into argv without a shell).",
+                    "type": "string",
+                    "example": "/opt/scripts/hook.sh ${OUTPUT_FILE}"
+                },
+                "sidecarPath": {
+                    "description": "File path on the FFmate host where FFmate writes the task JSON before running the script (supports wildcards).",
+                    "type": "string",
+                    "example": "/tmp/ffmate/${UUID}.json"
                 }
             }
         },
@@ -1341,150 +1417,342 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "importSidecar": {
-                    "type": "boolean"
+                    "description": "When true, re-reads sidecarPath after the pre-processing script finishes and applies updated command, inputFile, outputFile, metadata, name, priority, and labels before FFmpeg runs.",
+                    "type": "boolean",
+                    "default": false,
+                    "example": false
                 },
                 "scriptPath": {
-                    "type": "string"
+                    "description": "Command executed on the FFmate host (supports wildcards; parsed into argv without a shell).",
+                    "type": "string",
+                    "example": "/opt/scripts/hook.sh ${INPUT_FILE}"
                 },
                 "sidecarPath": {
-                    "type": "string"
+                    "description": "File path on the FFmate host where FFmate writes the task JSON before running the script (supports wildcards).",
+                    "type": "string",
+                    "example": "/tmp/ffmate/${UUID}.json"
                 }
             }
         },
         "dto.NewPreset": {
             "type": "object",
+            "required": [
+                "command",
+                "name"
+            ],
             "properties": {
                 "command": {
-                    "type": "string"
+                    "description": "FFmpeg arguments without a leading 'ffmpeg' binary name. Supports wildcards and '\u0026\u0026' chaining.",
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "-y -i ${INPUT_FILE} -vf scale=-2:1080 -c:v libx264 -crf 23 -c:a aac ${OUTPUT_FILE}"
                 },
                 "description": {
-                    "type": "string"
+                    "description": "Optional human-readable description of the preset.",
+                    "type": "string",
+                    "example": "Transcodes input to 1080p H.264 MP4 with AAC audio"
                 },
                 "globalPresetName": {
-                    "type": "string"
+                    "description": "Optional identifier from FFmate's global preset catalog; leave empty for custom presets.",
+                    "type": "string",
+                    "example": ""
                 },
                 "labels": {
+                    "description": "Default worker routing labels inherited by tasks (max 5 labels, each 1-32 characters, supports '*' wildcard).",
                     "type": "array",
+                    "maxItems": 5,
                     "items": {
-                        "type": "string"
-                    }
+                        "type": "string",
+                        "maxLength": 32,
+                        "minLength": 1
+                    },
+                    "example": [
+                        "gpu"
+                    ]
                 },
                 "name": {
-                    "type": "string"
+                    "description": "Display name for the preset.",
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "H.264 1080p Web"
                 },
                 "outputFile": {
-                    "type": "string"
+                    "description": "Default output file path template on the FFmate host (supports wildcards).",
+                    "type": "string",
+                    "example": "/media/out/${INPUT_FILE_BASENAME}_1080p.mp4"
                 },
                 "postProcessing": {
-                    "$ref": "#/definitions/dto.NewPrePostProcessing"
+                    "description": "Default post-processing script/sidecar inherited by tasks created from this preset.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.NewPostProcessing"
+                        }
+                    ]
                 },
                 "preProcessing": {
-                    "$ref": "#/definitions/dto.NewPrePostProcessing"
+                    "description": "Default pre-processing script/sidecar inherited by tasks created from this preset.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.NewPrePostProcessing"
+                        }
+                    ]
                 },
                 "priority": {
-                    "type": "integer"
+                    "description": "Default scheduling priority for tasks created from this preset (higher runs first).",
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "example": 0
                 },
                 "retries": {
-                    "type": "integer"
+                    "description": "Default automatic retry count for tasks created from this preset.",
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "example": 1
                 },
                 "webhooks": {
+                    "description": "Direct webhooks for this preset (preset.* events fire for the preset; task.* events are inherited by tasks created from it).",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/dto.NewWebhook"
+                        "$ref": "#/definitions/dto.NewPresetWebhook"
                     }
+                }
+            }
+        },
+        "dto.NewPresetWebhook": {
+            "type": "object",
+            "required": [
+                "event",
+                "url"
+            ],
+            "properties": {
+                "event": {
+                    "description": "Preset or task event to subscribe to.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.PresetWebhookEvent"
+                        }
+                    ]
+                },
+                "url": {
+                    "description": "Target HTTP(S) URL that receives POST webhook deliveries.",
+                    "type": "string",
+                    "format": "uri",
+                    "example": "https://example.com/webhooks/ffmate"
                 }
             }
         },
         "dto.NewTask": {
             "type": "object",
+            "required": [
+                "name"
+            ],
             "properties": {
                 "command": {
-                    "type": "string"
+                    "description": "FFmpeg arguments without a leading 'ffmpeg' binary name. Supports wildcards (${INPUT_FILE}, ${OUTPUT_FILE}, ${INPUT_FILE_BASENAME}, ${OUTPUT_FILE_DIR}, ${DATE_*}, ${TIME_*}, ${TIMESTAMP_*}, ${UUID}, ${METADATA_\u003cpath\u003e}) and '\u0026\u0026' chaining (optional ${FFMPEG} prefix on chained steps). Required unless preset is set; if preset is set, the preset's command is used.",
+                    "type": "string",
+                    "example": "-y -i ${INPUT_FILE} -c:v libx264 -crf 23 ${OUTPUT_FILE}"
                 },
                 "inputFile": {
-                    "type": "string"
+                    "description": "Path to the source media file on the FFmate host filesystem. Substituted for ${INPUT_FILE} and derived ${INPUT_FILE_*} wildcards.",
+                    "type": "string",
+                    "example": "/media/in/clip.mov"
                 },
                 "labels": {
+                    "description": "Worker routing labels matched against FFmate instance labels (max 5 labels, each 1-32 characters, supports '*' wildcard). Omit or leave empty to run on any instance.",
                     "type": "array",
+                    "maxItems": 5,
                     "items": {
-                        "type": "string"
-                    }
+                        "type": "string",
+                        "maxLength": 32,
+                        "minLength": 1
+                    },
+                    "example": [
+                        "gpu",
+                        "linux-*"
+                    ]
                 },
                 "metadata": {
-                    "$ref": "#/definitions/dto.MetadataMap"
+                    "description": "Arbitrary JSON object attached to the task; nested values can be referenced via ${METADATA_\u003cgjson_path\u003e} wildcards.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.MetadataMap"
+                        }
+                    ]
                 },
                 "name": {
-                    "type": "string"
+                    "description": "Display name for the task.",
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "Transcode clip to H.264"
                 },
                 "outputFile": {
-                    "type": "string"
+                    "description": "Destination file path on the FFmate host filesystem. Supports wildcards; missing parent directories are created automatically.",
+                    "type": "string",
+                    "example": "/media/out/${INPUT_FILE_BASENAME}.mp4"
                 },
                 "postProcessing": {
-                    "$ref": "#/definitions/dto.NewPrePostProcessing"
+                    "description": "Optional script and/or sidecar JSON executed on the FFmate host after FFmpeg succeeds.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.NewPostProcessing"
+                        }
+                    ]
                 },
                 "preProcessing": {
-                    "$ref": "#/definitions/dto.NewPrePostProcessing"
+                    "description": "Optional script and/or sidecar JSON executed on the FFmate host before FFmpeg runs.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.NewPrePostProcessing"
+                        }
+                    ]
                 },
                 "preset": {
-                    "type": "string"
+                    "description": "UUID of a preset to apply. Supplies command and defaults for outputFile, priority, retries, labels, preProcessing, postProcessing, and merges task.* webhooks. Required unless command is set.",
+                    "type": "string",
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
                 },
                 "priority": {
-                    "type": "integer"
+                    "description": "Scheduling priority; higher numbers run first, with ties broken FIFO by creation time.",
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "example": 10
                 },
                 "retries": {
-                    "type": "integer"
+                    "description": "Number of automatic retry attempts on failure (3-second delay between attempts).",
+                    "type": "integer",
+                    "default": 0,
+                    "minimum": 0,
+                    "example": 2
                 },
                 "webhooks": {
+                    "description": "Direct HTTP POST webhooks scoped to this task (only task.* events are accepted).",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/dto.NewWebhook"
+                        "$ref": "#/definitions/dto.NewTaskWebhook"
                     }
+                }
+            }
+        },
+        "dto.NewTaskWebhook": {
+            "type": "object",
+            "required": [
+                "event",
+                "url"
+            ],
+            "properties": {
+                "event": {
+                    "description": "Task event to subscribe to.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.TaskWebhookEvent"
+                        }
+                    ]
+                },
+                "url": {
+                    "description": "Target HTTP(S) URL that receives POST webhook deliveries.",
+                    "type": "string",
+                    "format": "uri",
+                    "example": "https://example.com/webhooks/ffmate"
                 }
             }
         },
         "dto.NewWatchfolder": {
             "type": "object",
+            "required": [
+                "growthChecks",
+                "interval",
+                "name",
+                "path",
+                "preset"
+            ],
             "properties": {
                 "description": {
-                    "type": "string"
+                    "description": "Optional description of the watchfolder.",
+                    "type": "string",
+                    "example": "Watches camera offload directory and transcodes new clips"
                 },
                 "filter": {
-                    "$ref": "#/definitions/dto.WatchfolderFilter"
+                    "description": "Optional file-extension filter.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.WatchfolderFilter"
+                        }
+                    ]
                 },
                 "growthChecks": {
-                    "type": "integer"
+                    "description": "Consecutive scans a file's size must remain unchanged before queuing (0 = process immediately; 1 = first sighting; 2+ = wait for N consecutive stable scans).",
+                    "type": "integer",
+                    "minimum": 0,
+                    "example": 2
                 },
                 "interval": {
-                    "type": "integer"
+                    "description": "Scan interval in seconds (minimum 1).",
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 10
                 },
                 "labels": {
+                    "description": "Worker routing labels determining which FFmate instance scans this watchfolder (max 5 labels, each 1-32 characters, supports '*' wildcard).",
                     "type": "array",
+                    "maxItems": 5,
                     "items": {
-                        "type": "string"
-                    }
+                        "type": "string",
+                        "maxLength": 32,
+                        "minLength": 1
+                    },
+                    "example": [
+                        "ingest-*"
+                    ]
                 },
                 "name": {
-                    "type": "string"
+                    "description": "Display name for the watchfolder.",
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "Incoming Raw Footage"
                 },
                 "path": {
-                    "type": "string"
+                    "description": "Absolute directory path on the FFmate host scanned recursively. Hidden '.' files and '.lock' files are skipped; FFmate writes '\u003cfile\u003e.lock' alongside each queued file to prevent duplicate processing.",
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "/media/watch/incoming"
                 },
                 "preset": {
-                    "type": "string"
+                    "description": "UUID of the preset used to create tasks for discovered files.",
+                    "type": "string",
+                    "minLength": 1,
+                    "example": "550e8400-e29b-41d4-a716-446655440000"
                 },
                 "suspended": {
-                    "type": "boolean"
+                    "description": "When true, pauses directory scanning without deleting the watchfolder.",
+                    "type": "boolean",
+                    "default": false,
+                    "example": false
                 }
             }
         },
         "dto.NewWebhook": {
             "type": "object",
+            "required": [
+                "event",
+                "url"
+            ],
             "properties": {
                 "event": {
-                    "$ref": "#/definitions/dto.WebhookEvent"
+                    "description": "Global webhook event to subscribe to.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/dto.WebhookEvent"
+                        }
+                    ]
                 },
                 "url": {
-                    "type": "string"
+                    "description": "Target HTTP(S) URL that receives POST webhook deliveries.",
+                    "type": "string",
+                    "format": "uri",
+                    "example": "https://example.com/webhooks/ffmate"
                 }
             }
         },
@@ -1526,7 +1794,9 @@ const docTemplate = `{
                 "labels": {
                     "type": "array",
                     "items": {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 32,
+                        "minLength": 1
                     }
                 },
                 "name": {
@@ -1560,6 +1830,25 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "dto.PresetWebhookEvent": {
+            "type": "string",
+            "enum": [
+                "preset.created",
+                "preset.updated",
+                "preset.deleted",
+                "task.created",
+                "task.updated",
+                "task.deleted"
+            ],
+            "x-enum-varnames": [
+                "PresetWebhookPresetCreated",
+                "PresetWebhookPresetUpdated",
+                "PresetWebhookPresetDeleted",
+                "PresetWebhookTaskCreated",
+                "PresetWebhookTaskUpdated",
+                "PresetWebhookTaskDeleted"
+            ]
         },
         "dto.RawResolved": {
             "type": "object",
@@ -1602,7 +1891,9 @@ const docTemplate = `{
                 "labels": {
                     "type": "array",
                     "items": {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 32,
+                        "minLength": 1
                     }
                 },
                 "metadata": {
@@ -1692,6 +1983,19 @@ const docTemplate = `{
                 "All"
             ]
         },
+        "dto.TaskWebhookEvent": {
+            "type": "string",
+            "enum": [
+                "task.created",
+                "task.updated",
+                "task.deleted"
+            ],
+            "x-enum-varnames": [
+                "TaskWebhookCreated",
+                "TaskWebhookUpdated",
+                "TaskWebhookDeleted"
+            ]
+        },
         "dto.Version": {
             "type": "object",
             "properties": {
@@ -1724,7 +2028,9 @@ const docTemplate = `{
                 "labels": {
                     "type": "array",
                     "items": {
-                        "type": "string"
+                        "type": "string",
+                        "maxLength": 32,
+                        "minLength": 1
                     }
                 },
                 "lastCheck": {
@@ -1762,16 +2068,27 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "exclude": {
+                    "description": "File extensions to skip, without leading dot, case-sensitive. Takes precedence over include.",
                     "type": "array",
                     "items": {
                         "type": "string"
-                    }
+                    },
+                    "example": [
+                        "tmp",
+                        "part"
+                    ]
                 },
                 "include": {
+                    "description": "File extensions to process, without leading dot, case-sensitive. If set, only files with one of these extensions (and not excluded) are processed.",
                     "type": "array",
                     "items": {
                         "type": "string"
-                    }
+                    },
+                    "example": [
+                        "mp4",
+                        "mov",
+                        "mkv"
+                    ]
                 }
             }
         },

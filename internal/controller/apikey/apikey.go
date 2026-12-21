@@ -52,8 +52,8 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Produce json
 // @Success 200 {object} []dto.APIKey
 // @Failure 412 {object} exception.HTTPError
-// @Param page query int false "the page of a pagination request (min 0)"
-// @Param perPage query int false "the amount of results of a pagination request (min 1; max: 100)"
+// @Param page query int false "Zero-based page index" minimum(0) default(0)
+// @Param perPage query int false "Maximum number of results per page" minimum(1) maximum(100) default(100)
 // @ID listAPIKeys
 // @Router /apikeys [get]
 func (c *Controller) list(response *goyave.Response, request *goyave.Request) {

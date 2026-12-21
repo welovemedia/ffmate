@@ -347,6 +347,7 @@ func (s *Service) Add(newTask *dto.NewTask, source dto.TaskSource, batch string)
 // add creates a task. presets caches presets by uuid for the duration of a
 // single batch creation; it may be nil.
 func (s *Service) add(newTask *dto.NewTask, source dto.TaskSource, batch string, presets map[string]*model.Preset) (*model.Task, error) { // nolint:gocyclo
+	webhooks := newTask.Webhooks.ToDirectWebhooks()
 	if newTask.Preset != "" {
 		preset := presets[newTask.Preset]
 		if preset == nil {
@@ -371,7 +372,7 @@ func (s *Service) add(newTask *dto.NewTask, source dto.TaskSource, batch string,
 			newTask.PreProcessing = &dto.NewPrePostProcessing{ScriptPath: preset.PreProcessing.ScriptPath, SidecarPath: preset.PreProcessing.SidecarPath, ImportSidecar: preset.PreProcessing.ImportSidecar}
 		}
 		if preset.PostProcessing != nil && newTask.PostProcessing == nil {
-			newTask.PostProcessing = &dto.NewPrePostProcessing{ScriptPath: preset.PostProcessing.ScriptPath, SidecarPath: preset.PostProcessing.SidecarPath}
+			newTask.PostProcessing = &dto.NewPostProcessing{ScriptPath: preset.PostProcessing.ScriptPath, SidecarPath: preset.PostProcessing.SidecarPath}
 		}
 		if preset.Retries > 0 && newTask.Retries == 0 {
 			newTask.Retries = preset.Retries
@@ -386,24 +387,25 @@ func (s *Service) add(newTask *dto.NewTask, source dto.TaskSource, batch string,
 			newTask.Labels = labels
 		}
 
+		// the preset's webhooks come first; a new slice keeps the (cached) preset untouched
 		if preset.Webhooks != nil {
-			if newTask.Webhooks == nil {
-				newTask.Webhooks = preset.Webhooks
-			} else {
-				*newTask.Webhooks = append(*preset.Webhooks, *newTask.Webhooks...)
+			merged := append(dto.DirectWebhooks{}, *preset.Webhooks...)
+			if webhooks != nil {
+				merged = append(merged, *webhooks...)
 			}
+			webhooks = &merged
 		}
 	}
 
 	// filter webhooks so only "task.*" events remain
-	if newTask.Webhooks != nil {
-		filtered := make(dto.DirectWebhooks, 0, len(*newTask.Webhooks))
-		for _, wh := range *newTask.Webhooks {
+	if webhooks != nil {
+		filtered := make(dto.DirectWebhooks, 0, len(*webhooks))
+		for _, wh := range *webhooks {
 			if strings.HasPrefix(string(wh.Event), "task.") {
 				filtered = append(filtered, wh)
 			}
 		}
-		newTask.Webhooks = &filtered
+		webhooks = &filtered
 	}
 
 	var labels = make([]model.Label, len(newTask.Labels))
@@ -426,7 +428,7 @@ func (s *Service) add(newTask *dto.NewTask, source dto.TaskSource, batch string,
 		Labels:           labels,
 		Status:           dto.Queued,
 		Batch:            batch,
-		Webhooks:         newTask.Webhooks,
+		Webhooks:         webhooks,
 		ClientIdentifier: cfg.GetString("ffmate.identifier"),
 	}
 

@@ -55,7 +55,12 @@ func TestLoadEmbeddedSpec(t *testing.T) {
 	// referenced definitions are resolved transitively
 	assert.Contains(t, defs, "dto.NewTask")
 	assert.Contains(t, defs, "dto.NewPrePostProcessing")
-	assert.Contains(t, defs, "dto.NewWebhook")
+	assert.Contains(t, defs, "dto.NewTaskWebhook")
+	assert.Contains(t, defs, "dto.NewPostProcessing")
+	// only the events accepted for task webhooks are offered
+	assert.Equal(t, []any{"task.created", "task.updated", "task.deleted"}, defs["dto.TaskWebhookEvent"].(map[string]any)["enum"])
+	assert.NotContains(t, defs["dto.NewPostProcessing"].(map[string]any)["properties"], "importSidecar")
+	assert.Equal(t, []any{"name"}, defs["dto.NewTask"].(map[string]any)["required"])
 	raw, _ := json.Marshal(createTask.InputSchema)
 	assert.NotContains(t, string(raw), "#/definitions/")
 }

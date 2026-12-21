@@ -30,13 +30,13 @@ var newTask = &dto.NewTask{
 		ScriptPath:    "/dev/null",
 		ImportSidecar: true,
 	},
-	PostProcessing: &dto.NewPrePostProcessing{
+	PostProcessing: &dto.NewPostProcessing{
 		SidecarPath: "/dev/null",
 		ScriptPath:  "/dev/null",
 	},
-	Webhooks: &dto.DirectWebhooks{
-		dto.NewWebhook{
-			Event: dto.TaskCreated,
+	Webhooks: &dto.TaskDirectWebhooks{
+		dto.NewTaskWebhook{
+			Event: dto.TaskWebhookCreated,
 			URL:   "https://example.com",
 		},
 	},

@@ -10,8 +10,10 @@ const (
 )
 
 type NewAPIKey struct {
-	Name   string       `json:"name"`
-	Access APIKeyAccess `json:"access"`
+	// Human-readable name for the API key (max 255 characters).
+	Name string `json:"name" validate:"required" minLength:"1" maxLength:"255" example:"CI transcoding bot"`
+	// Access level: 'read' allows GET endpoints only; 'write' allows full API access except API key management.
+	Access APIKeyAccess `json:"access" validate:"required"`
 }
 
 type APIKey struct {

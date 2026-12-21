@@ -65,11 +65,11 @@ func (s *Service) Add(newPreset *dto.NewPreset) (*model.Preset, error) {
 		Description:    newPreset.Description,
 		Retries:        newPreset.Retries,
 		Priority:       newPreset.Priority,
-		Webhooks:       newPreset.Webhooks,
+		Webhooks:       newPreset.Webhooks.ToDirectWebhooks(),
 		Labels:         labels,
 		OutputFile:     newPreset.OutputFile,
 		PreProcessing:  newPreset.PreProcessing,
-		PostProcessing: newPreset.PostProcessing,
+		PostProcessing: newPreset.PostProcessing.ToPrePostProcessing(),
 	}
 	w, err := s.repository.Save(preset)
 	debug.Preset.Info("created preset (uuid: %s)", w.UUID)
@@ -106,11 +106,11 @@ func (s *Service) Update(uuid string, newPreset *dto.NewPreset) (*model.Preset, 
 	w.Command = newPreset.Command
 	w.Retries = newPreset.Retries
 	w.PreProcessing = newPreset.PreProcessing
-	w.PostProcessing = newPreset.PostProcessing
+	w.PostProcessing = newPreset.PostProcessing.ToPrePostProcessing()
 	w.OutputFile = newPreset.OutputFile
 	w.Labels = labels
 	w.Priority = newPreset.Priority
-	w.Webhooks = newPreset.Webhooks
+	w.Webhooks = newPreset.Webhooks.ToDirectWebhooks()
 
 	w, err = s.repository.Save(w)
 	if err != nil {
