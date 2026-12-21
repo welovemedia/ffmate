@@ -251,7 +251,11 @@ func (s *Service) handleScriptExecution(task *model.Task, processor *dto.PrePost
 		return nil
 	}
 
-	cmd := exec.Command(args[0], args[1:]...)
+	// run the script with the task's context, so canceling the task stops the script
+	cmd := exec.CommandContext(s.taskCtx(task.UUID), args[0], args[1:]...)
+	killProcessTreeOnCancel(cmd)
+	// do not wait forever for output of orphaned child processes after the script has been killed
+	cmd.WaitDelay = 5 * time.Second
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 
@@ -273,6 +277,17 @@ func (s *Service) handleScriptExecution(task *model.Task, processor *dto.PrePost
 		debug.Task.Debug("script failed (uuid: %s): stderr: %s", task.UUID, stderr.String())
 	}
 	return nil
+}
+
+// taskCtx returns the context of a task being processed by this instance,
+// or a background context if the task is not in the local task queue.
+func (s *Service) taskCtx(uuid string) context.Context {
+	if ctxVal, ok := taskQueue.Load(uuid); ok {
+		if tc, ok2 := ctxVal.(taskContext); ok2 {
+			return tc.ctx
+		}
+	}
+	return context.Background()
 }
 
 func (s *Service) reimportSidecarIfNeeded(task *model.Task, processor *dto.PrePostProcessing, processorType string) error {
