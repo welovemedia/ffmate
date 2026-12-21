@@ -341,9 +341,9 @@ type sidecarImport struct {
 }
 
 func (i *sidecarImport) applyTo(task *model.Task) {
-	importRaw := func(dst **dto.RawResolved, src *dto.RawResolved) {
+	importRaw := func(dst **dto.RawResolved, src *dto.RawResolved) bool {
 		if src == nil || src.Raw == "" {
-			return
+			return false
 		}
 		if *dst == nil {
 			*dst = &dto.RawResolved{}
@@ -351,14 +351,27 @@ func (i *sidecarImport) applyTo(task *model.Task) {
 		if (*dst).Raw != src.Raw {
 			(*dst).Raw = src.Raw
 			(*dst).Resolved = "" // changed by the sidecar, must be resolved again
+			return true
 		}
+		return false
 	}
 	importRaw(&task.Command, i.Command)
-	importRaw(&task.InputFile, i.InputFile)
+	inputChanged := importRaw(&task.InputFile, i.InputFile)
 	importRaw(&task.OutputFile, i.OutputFile)
 
+	metadataChanged := false
 	if i.Metadata != nil {
 		task.Metadata = i.Metadata
+		metadataChanged = true
+	}
+	if metadataChanged && task.InputFile != nil && strings.Contains(task.InputFile.Raw, "${METADATA_") {
+		task.InputFile.Resolved = ""
+		inputChanged = true
+	}
+	if task.OutputFile != nil &&
+		((inputChanged && strings.Contains(task.OutputFile.Raw, "${INPUT_FILE")) ||
+			(metadataChanged && strings.Contains(task.OutputFile.Raw, "${METADATA_"))) {
+		task.OutputFile.Resolved = ""
 	}
 	if i.Name != nil {
 		task.Name = *i.Name
