@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"sync"
 	"testing"
 
@@ -215,4 +216,38 @@ func TestStringify(t *testing.T) {
 	assert.Equal(t, "abc", stringify("abc"))
 	raw, _ := json.Marshal(map[string]any{"a": 1})
 	assert.Equal(t, string(raw), stringify(string(raw)))
+}
+
+func TestInstructions(t *testing.T) {
+	const internalURL = "http://10.0.1.42:3000"
+	session := connect(t, Options{Server: internalURL, Version: "1"})
+	got := session.InitializeResult().Instructions
+	assert.Equal(t, instructions, got)
+	assert.Less(t, len(got), 2500, "clients may cut long instructions")
+	assert.NotContains(t, got, internalURL, "the ffmate instance must not be exposed")
+	assert.NotContains(t, got, "%!", "no formatting leftovers")
+
+	// server/discover (2026-07-28) returns the same instructions
+	server, err := New(Options{Server: internalURL, Version: "1"})
+	require.NoError(t, err)
+	srv := httptest.NewServer(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{Stateless: true}))
+	t.Cleanup(srv.Close)
+	discover := resultOf(t, (&httpRPC{url: srv.URL, version: "2026-07-28"}).call(t, "server/discover", map[string]any{"_meta": requestMeta(false)}))
+	assert.Equal(t, instructions, discover["instructions"])
+
+	// every tool named in the instructions exists
+	spec, err := LoadSpec()
+	require.NoError(t, err)
+	tools := map[string]bool{}
+	for _, op := range spec.Operations {
+		tools[op.ID] = true
+	}
+	named := regexp.MustCompile("`([a-z][A-Za-z]+)`").FindAllStringSubmatch(got, -1)
+	require.NotEmpty(t, named)
+	for _, m := range named {
+		if m[1] == "command" || m[1] == "preset" || m[1] == "ffmpeg" {
+			continue
+		}
+		assert.True(t, tools[m[1]], "unknown tool %q in the instructions", m[1])
+	}
 }
