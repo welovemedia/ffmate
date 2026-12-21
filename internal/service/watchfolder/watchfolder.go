@@ -2,6 +2,7 @@ package watchfolder
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -310,7 +311,7 @@ func (s *Service) processWatchfolder(watchfolder *model.Watchfolder) {
 		var scanError string
 		if err != nil {
 			scanError = err.Error()
-			debug.Watchfolder.Error("walking watchfolder directory failed (uuid: %s): %v", watchfolder.UUID, err)
+			debug.Watchfolder.Error("watchfolder scan failed (uuid: %s): %v", watchfolder.UUID, err)
 			metrics.WatchfolderScans.WithLabelValues(wf.Name, metrics.ResultError).Inc()
 		} else {
 			metrics.WatchfolderScans.WithLabelValues(wf.Name, metrics.ResultSuccess).Inc()
@@ -329,6 +330,7 @@ func (s *Service) processWatchfolder(watchfolder *model.Watchfolder) {
 // for every file that is ready for processing
 func (s *Service) scanWatchfolder(wf *model.Watchfolder, fileStates *sync.Map) error {
 	seen := map[string]struct{}{}
+	var fileErrors fileErrors
 	defer func() {
 		// forget files that are gone (deleted or moved while waiting for their growth checks)
 		fileStates.Range(func(key, _ any) bool {
@@ -338,7 +340,7 @@ func (s *Service) scanWatchfolder(wf *model.Watchfolder, fileStates *sync.Map) e
 			return true
 		})
 	}()
-	return filepath.Walk(wf.Path, func(path string, info os.FileInfo, err error) error {
+	err := filepath.Walk(wf.Path, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
@@ -361,15 +363,50 @@ func (s *Service) scanWatchfolder(wf *model.Watchfolder, fileStates *sync.Map) e
 		}
 		fileStates.Delete(path) // Remove from tracking
 
-		// only lock the file if a task has actually been created, otherwise it is retried on the next interval
-		if err := s.createTask(path, wf); err != nil {
+		// the file is locked before its task is created: a file that can not be locked (eg. a read-only folder)
+		// would otherwise get a new task at every scan. If the task can not be created, the lock is removed again
+		// and the file is retried on the next scan.
+		lock := path + ".lock"
+		if err := os.WriteFile(lock, []byte(""), 0644); err != nil {
+			debug.Log.Error("failed to write .lock file, the file is not processed (uuid: %s): %v", wf.UUID, err)
+			fileErrors.add(fmt.Errorf("failed to lock %s (the watchfolder must be writable): %w", path, err))
 			return nil
 		}
-		if err := os.WriteFile(path+".lock", []byte(""), 0777); err != nil {
-			debug.Log.Error("failed to write .lock file (uuid: %s): %v", wf.UUID, err)
+		if err := s.createTask(path, wf); err != nil {
+			fileErrors.add(fmt.Errorf("failed to create a task for %s: %w", path, err))
+			if err := os.Remove(lock); err != nil {
+				debug.Log.Error("failed to remove .lock file after a failed task creation (uuid: %s): %v", wf.UUID, err)
+			}
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	return fileErrors.err()
+}
+
+// fileErrors collects the errors of single files of a scan, they are reported after the scan
+type fileErrors struct {
+	first error
+	count int
+}
+
+func (e *fileErrors) add(err error) {
+	if e.first == nil {
+		e.first = err
+	}
+	e.count++
+}
+
+func (e *fileErrors) err() error {
+	switch e.count {
+	case 0:
+		return nil
+	case 1:
+		return e.first
+	}
+	return fmt.Errorf("%w (and %d more files)", e.first, e.count-1)
 }
 
 // hasLabelOverlap checks if any task label matches any client label.
