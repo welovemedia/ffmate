@@ -101,9 +101,12 @@ func (s *Service) cleanupProcessor() {
 func (s *Service) notifyCleanedUp(tasks []model.Task) {
 	for i := range tasks {
 		metrics.TasksUpdated.Inc()
-		metrics.TasksFinished.WithLabelValues(metrics.ResultError).Inc()
-		metrics.TasksFailed.WithLabelValues(metrics.StageInterrupted).Inc()
-		observeTaskDuration(&tasks[i], metrics.ResultError)
+		// a task that is retried has not reached a final state (the retry is counted by tasks_retried_total)
+		if !s.mustRetryTask(&tasks[i]) {
+			metrics.TasksFinished.WithLabelValues(metrics.ResultError).Inc()
+			metrics.TasksFailed.WithLabelValues(metrics.StageInterrupted).Inc()
+			observeTaskDuration(&tasks[i], metrics.ResultError)
+		}
 		s.notifyUpdated(&tasks[i])
 	}
 }
@@ -704,9 +707,12 @@ func (s *Service) failTask(task *model.Task, stage string, err error) {
 		debug.Task.Error("failed to update task after fail (uuid: %s): %v", task.UUID, err)
 	}
 	if applied {
-		metrics.TasksFinished.WithLabelValues(metrics.ResultError).Inc()
-		metrics.TasksFailed.WithLabelValues(stage).Inc()
-		observeTaskDuration(task, metrics.ResultError)
+		// a task that is retried has not reached a final state (the retry is counted by tasks_retried_total)
+		if !s.mustRetryTask(task) {
+			metrics.TasksFinished.WithLabelValues(metrics.ResultError).Inc()
+			metrics.TasksFailed.WithLabelValues(stage).Inc()
+			observeTaskDuration(task, metrics.ResultError)
+		}
 	} else if err == nil {
 		// canceled or deleted in the meantime
 		observeTaskDuration(task, metrics.ResultCanceled)
