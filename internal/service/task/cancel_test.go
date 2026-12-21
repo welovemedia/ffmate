@@ -249,3 +249,41 @@ func TestCleanupObservesInterruptedDuration(t *testing.T) {
 	assert.Equal(t, before+1, histogramCount(t, metrics.TaskDuration, metrics.ResultError))
 	assert.InDelta(t, 1, interrupted(), 0)
 }
+
+func TestFailedAttemptsOfRetriedTaskAreNotCountedAsFinished(t *testing.T) {
+	svc, taskRepo, _, _ := newServiceWithWebhooks(t)
+
+	finished := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultError))
+	failed := metricDelta(metrics.TasksFailed.WithLabelValues(metrics.StageFFmpeg))
+	before := histogramCount(t, metrics.TaskDuration, metrics.ResultError)
+
+	// first of three attempts: retried, not final
+	task, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: dto.Running, Retries: 2, Retried: 0, StartedAt: time.Now().UnixMilli()})
+	assert.NoError(t, err)
+	svc.failTask(task, metrics.StageFFmpeg, errors.New("boom"))
+	assert.InDelta(t, 0, finished(), 0, "a retried attempt is not a finished task")
+	assert.InDelta(t, 0, failed(), 0, "a retried attempt is not a failed task")
+	assert.Equal(t, before, histogramCount(t, metrics.TaskDuration, metrics.ResultError))
+
+	// last attempt: final
+	task, err = taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: dto.Running, Retries: 2, Retried: 2, StartedAt: time.Now().UnixMilli()})
+	assert.NoError(t, err)
+	svc.failTask(task, metrics.StageFFmpeg, errors.New("boom"))
+	assert.InDelta(t, 1, finished(), 0)
+	assert.InDelta(t, 1, failed(), 0)
+	assert.Equal(t, before+1, histogramCount(t, metrics.TaskDuration, metrics.ResultError))
+}
+
+func TestCleanupOfRetriedTaskIsNotCountedAsFinished(t *testing.T) {
+	svc, taskRepo, _, _ := newServiceWithWebhooks(t)
+
+	identifier := uuid.NewString()
+	_, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: dto.Running, Retries: 1, StartedAt: time.Now().UnixMilli(), ClientIdentifier: identifier})
+	assert.NoError(t, err)
+	tasks, err := taskRepo.FailRunningTasksForStartingClient(identifier)
+	assert.NoError(t, err)
+
+	interrupted := metricDelta(metrics.TasksFailed.WithLabelValues(metrics.StageInterrupted))
+	svc.notifyCleanedUp(tasks)
+	assert.InDelta(t, 0, interrupted(), 0, "an interrupted task that is retried is not counted as failed")
+}
