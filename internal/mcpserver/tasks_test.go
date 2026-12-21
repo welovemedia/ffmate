@@ -230,6 +230,9 @@ func (c *httpRPC) call(t *testing.T, method string, params map[string]any) map[s
 		if id, ok := params["taskId"].(string); ok {
 			req.Header.Set("Mcp-Name", id)
 		}
+		if uri, ok := params["uri"].(string); ok {
+			req.Header.Set("Mcp-Name", uri)
+		}
 	}
 	res, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)

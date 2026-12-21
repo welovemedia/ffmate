@@ -15,6 +15,7 @@ import (
 // instructions guide models in using the tools. They are static: the url of the ffmate instance is internal
 // and not exposed to mcp clients.
 const instructions = `FFmate queues and runs FFmpeg tasks and manages presets, watchfolders, webhooks, clients, settings, and API keys.
+Details: resources ffmate://docs/commands and ffmate://docs/wildcards.
 
 ## Workflow
 1. Call ` + "`listClients`" + ` (OS, arch, FFmpeg path, labels, concurrency) and ` + "`getVersion`" + ` to inspect workers or diagnose stalled jobs.
@@ -36,7 +37,7 @@ const instructions = `FFmate queues and runs FFmpeg tasks and manages presets, w
 - preProcessing/postProcessing scriptPath runs on the FFmate host as the FFmate OS user: confirm paths with the user first. importSidecar applies to preProcessing only.
 - Cancel active tasks (PRE_PROCESSING, RUNNING, POST_PROCESSING) with ` + "`cancelTask`" + ` before ` + "`deleteTask` or `restartTask`" + `. Watchfolder filter.extensions are case-sensitive (leading dot optional); exclude wins over include. Task webhooks allow task.* events only; preset webhooks allow preset.* and task.*.`
 
-// cacheTTL is how long clients may cache the results of server/discover and tools/list
+// cacheTTL is how long clients may cache the server info and the lists of tools, resources and prompts
 const cacheTTL = 5 * time.Minute
 
 // implementation identifies the server. The icon is referenced, not embedded: the server info is part of every
@@ -89,26 +90,37 @@ func New(opts Options) (*mcp.Server, error) {
 		return nil, err
 	}
 
-	// the tools are fixed at startup: no list changes are announced, and the (deprecated) logging capability of the
-	// sdk's defaults is not offered
-	capabilities := &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{ListChanged: false}}
+	resources := newResources(spec, client)
+
+	// tools, resources and prompts are fixed at startup: no list changes are announced, resources can not be
+	// subscribed to, and the (deprecated) logging capability of the sdk's defaults is not offered
+	capabilities := &mcp.ServerCapabilities{
+		Tools:       &mcp.ToolCapabilities{ListChanged: false},
+		Resources:   &mcp.ResourceCapabilities{ListChanged: false, Subscribe: false},
+		Prompts:     &mcp.PromptCapabilities{ListChanged: false},
+		Completions: &mcp.CompletionCapabilities{},
+	}
 	if tasks != nil {
 		capabilities.AddExtension(tasksExtension, nil)
 	}
 	serverOpts := &mcp.ServerOptions{
-		Instructions: instructions,
-		Capabilities: capabilities,
-		// tools and server info are the same for every client and change only with an update of ffmate
-		SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) {
-			c.TTLMs = int(cacheTTL.Milliseconds())
-			c.CacheScope = "public"
-		},
+		Instructions:      instructions,
+		Capabilities:      capabilities,
+		SetCacheable:      setCacheable,
+		CompletionHandler: resources.complete,
 	}
 	server := mcp.NewServer(implementation(opts.Version), serverOpts)
 
 	for i := range spec.Operations {
 		op := &spec.Operations[i]
 		server.AddTool(newTool(op), newHandler(op, client))
+	}
+
+	if err := resources.register(server); err != nil {
+		return nil, err
+	}
+	if err := resources.registerPrompts(server); err != nil {
+		return nil, err
 	}
 
 	if tasks != nil {
