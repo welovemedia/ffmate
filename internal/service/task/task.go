@@ -103,7 +103,7 @@ func (s *Service) notifyCleanedUp(tasks []model.Task) {
 		metrics.TasksUpdated.Inc()
 		// a task that is retried has not reached a final state (the retry is counted by tasks_retried_total)
 		if !s.mustRetryTask(&tasks[i]) {
-			metrics.TasksFinished.WithLabelValues(metrics.ResultError).Inc()
+			metrics.TasksFinished.WithLabelValues(metrics.ResultError, metrics.Source(string(tasks[i].Source))).Inc()
 			metrics.TasksFailed.WithLabelValues(metrics.StageInterrupted).Inc()
 			observeTaskDuration(&tasks[i], metrics.ResultError)
 		}
@@ -214,7 +214,7 @@ func (s *Service) Cancel(uuid string) (*model.Task, error) {
 	}
 
 	metrics.TasksCanceled.Inc()
-	metrics.TasksFinished.WithLabelValues(metrics.ResultCanceled).Inc()
+	metrics.TasksFinished.WithLabelValues(metrics.ResultCanceled, metrics.Source(string(t.Source))).Inc()
 	debug.Log.Info("canceled task (uuid: %s)", uuid)
 
 	s.notifyUpdated(t)
@@ -407,14 +407,20 @@ func (s *Service) add(newTask *dto.NewTask, source dto.TaskSource, batch string,
 	}
 
 	w, err := s.repository.Add(task)
+	if err != nil {
+		return nil, err
+	}
+	if w == nil {
+		return nil, errors.New("task not found after creation")
+	}
 	debug.Task.Info("created task (uuid: %s)", w.UUID)
 
-	metrics.TasksCreated.Inc()
+	metrics.TasksCreated.WithLabelValues(metrics.Source(string(w.Source))).Inc()
 	s.webhookService.Fire(dto.TaskCreated, w.ToDTO())
 	s.webhookService.FireDirect(w.Webhooks, dto.TaskCreated, w.ToDTO())
 	s.websocketService.Broadcast(websocket.TaskCreated, w.ToDTO())
 
-	return w, err
+	return w, nil
 }
 
 func (s *Service) AddBatch(newBatch *dto.NewBatch) (*dto.Batch, error) {
@@ -709,7 +715,7 @@ func (s *Service) failTask(task *model.Task, stage string, err error) {
 	if applied {
 		// a task that is retried has not reached a final state (the retry is counted by tasks_retried_total)
 		if !s.mustRetryTask(task) {
-			metrics.TasksFinished.WithLabelValues(metrics.ResultError).Inc()
+			metrics.TasksFinished.WithLabelValues(metrics.ResultError, metrics.Source(string(task.Source))).Inc()
 			metrics.TasksFailed.WithLabelValues(stage).Inc()
 			observeTaskDuration(task, metrics.ResultError)
 		}

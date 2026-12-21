@@ -128,7 +128,7 @@ func (s *Service) finalizeTask(task *model.Task) {
 		observeTaskDuration(task, metrics.ResultCanceled)
 		return
 	}
-	metrics.TasksFinished.WithLabelValues(metrics.ResultSuccess).Inc()
+	metrics.TasksFinished.WithLabelValues(metrics.ResultSuccess, metrics.Source(string(task.Source))).Inc()
 	observeTaskDuration(task, metrics.ResultSuccess)
 	debug.Task.Info("task successful (uuid: %s)", task.UUID)
 }
