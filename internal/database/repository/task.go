@@ -158,6 +158,23 @@ func (r *Task) UpdateFields(uuid string, fields map[string]any, unlessStatus ...
 	return r.First(uuid)
 }
 
+// UpdateFieldsUnlessFinal writes the given fields unless the task reached its final state: a failed task that
+// will still be retried (retried < retries) is not final. It returns nil if nothing has been written.
+func (r *Task) UpdateFieldsUnlessFinal(uuid string, fields map[string]any) (*model.Task, error) {
+	result := r.DB.Model(&model.Task{}).
+		Where("uuid = ?", uuid).
+		Where("status NOT IN ?", []dto.TaskStatus{dto.DoneSuccessful, dto.DoneCanceled}).
+		Where("(status <> ? OR retried < retries)", dto.DoneError).
+		Updates(fields)
+	if result.Error != nil {
+		return nil, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return nil, nil
+	}
+	return r.First(uuid)
+}
+
 func (r *Task) Count() (int64, error) {
 	var count int64
 	db := r.DB.Model(&model.Task{}).Count(&count)

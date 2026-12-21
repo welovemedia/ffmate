@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -629,4 +630,122 @@ func TestLoadBatchPaginatesWithoutXTotal(t *testing.T) {
 	snap, err := ts.loadBatch(context.Background(), "batch-no-total")
 	require.NoError(t, err)
 	assert.Equal(t, fmt.Sprintf("%d/%d tasks done: %d DONE_SUCCESSFUL", totalTasks, totalTasks, totalTasks), snap.task.StatusMessage)
+}
+
+func TestRetryingTaskIsWorking(t *testing.T) {
+	retrying := newTaskSnapshot(&ffmateTask{UUID: "a", Status: ffmateDoneError, Error: "boom", Retries: 2, Retried: 0}, nil)
+	assert.Equal(t, taskWorking, retrying.task.Status, "a failed task that will be retried is not final")
+	assert.Equal(t, "RETRYING (1/2): boom", retrying.task.StatusMessage)
+	assert.Nil(t, retrying.result())
+	assert.Equal(t, []string{"a"}, retrying.pending)
+
+	exhausted := newTaskSnapshot(&ffmateTask{UUID: "a", Status: ffmateDoneError, Error: "boom", Retries: 2, Retried: 2}, []byte(`{}`))
+	assert.Equal(t, taskCompleted, exhausted.task.Status)
+	assert.True(t, exhausted.result().IsError)
+
+	batch := newBatchSnapshot("b", []ffmateTask{
+		{UUID: "a", Status: ffmateDoneSuccessful},
+		{UUID: "b", Status: ffmateDoneError, Retries: 1, Retried: 0},
+	}, nil)
+	assert.Equal(t, taskWorking, batch.task.Status, "a batch with a retrying task is not finished")
+	assert.Equal(t, "50%: 1/2 tasks done, 0 running, 0 queued, 1 retrying", batch.task.StatusMessage)
+	assert.Equal(t, []string{"b"}, batch.pending)
+}
+
+func TestTasksHTTPRejectsMismatchedMcpName(t *testing.T) {
+	_, ffmate := newFakeFFmate(t)
+	srv := newHTTPTaskServer(t, ffmate.URL)
+	c := &httpRPC{url: srv.URL, version: "2026-07-28"}
+	r := resultOf(t, c.call(t, "tools/call", callTool("createTask", newTaskArgs, true, true)))
+	id := r["taskId"].(string)
+
+	// httpRPC sets Mcp-Name from taskId; send the request by hand with a different header
+	req := taskRequest(id, true, true)
+	b, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tasks/get", "params": req})
+	httpReq, _ := http.NewRequest(http.MethodPost, srv.URL, strings.NewReader(string(b)))
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Accept", "application/json, text/event-stream")
+	httpReq.Header.Set("Mcp-Protocol-Version", "2026-07-28")
+	httpReq.Header.Set("Mcp-Method", "tasks/get")
+	httpReq.Header.Set("Mcp-Name", "wrong-task-id")
+	res, err := http.DefaultClient.Do(httpReq)
+	require.NoError(t, err)
+	defer res.Body.Close() // nolint:errcheck
+	body, _ := io.ReadAll(res.Body)
+	assert.Contains(t, string(body), `"code":-32020`, "header mismatch")
+}
+
+func TestCancelBatchIsBestEffort(t *testing.T) {
+	var mu sync.Mutex
+	canceled := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			tasks := []ffmateTask{{UUID: "t1", Status: "QUEUED"}, {UUID: "t2", Status: "QUEUED"}, {UUID: "t3", Status: "QUEUED"}, {UUID: "gone", Status: "QUEUED"}}
+			_ = json.NewEncoder(w).Encode(map[string]any{"uuid": "b", "tasks": tasks})
+			return
+		}
+		uuid := strings.Split(r.URL.Path, "/")[4]
+		switch uuid {
+		case "t1":
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"message":"boom"}`))
+			return
+		case "gone":
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"message":"task for given uuid not found"}`))
+			return
+		}
+		mu.Lock()
+		canceled = append(canceled, uuid)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	spec, err := LoadSpec()
+	require.NoError(t, err)
+	client, err := NewClient(srv.URL, spec.BasePath, "")
+	require.NoError(t, err)
+	ts, err := newTasks(spec, client)
+	require.NoError(t, err)
+
+	meta := mcp.Meta{mcp.MetaKeyClientCapabilities: map[string]any{"extensions": map[string]any{tasksExtension: map[string]any{}}}}
+	_, err = ts.cancel(context.Background(), nil, &taskParams{ParamsBase: mcp.ParamsBase{Meta: meta}, TaskID: "batch:b"})
+	assert.Error(t, err, "the failed cancel is reported")
+	assert.ElementsMatch(t, []string{"t2", "t3"}, canceled, "the other tasks are canceled anyway")
+}
+
+func TestLargeBatchResultIsSummarized(t *testing.T) {
+	tasks := make([]ffmateTask, 50)
+	raw := make([]json.RawMessage, len(tasks))
+	for i := range tasks {
+		tasks[i] = ffmateTask{UUID: fmt.Sprintf("t%d", i), Name: "n", Status: ffmateDoneError, Error: strings.Repeat("e", 10000)}
+		raw[i], _ = json.Marshal(tasks[i])
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"uuid": "b", "tasks": raw})
+	}))
+	t.Cleanup(srv.Close)
+
+	spec, err := LoadSpec()
+	require.NoError(t, err)
+	client, err := NewClient(srv.URL, spec.BasePath, "")
+	require.NoError(t, err)
+	ts, err := newTasks(spec, client)
+	require.NoError(t, err)
+
+	snap, err := ts.loadBatch(context.Background(), "b")
+	require.NoError(t, err)
+	assert.LessOrEqual(t, len(snap.body), maxBatchResultSize)
+	assert.Contains(t, string(snap.body), `"note"`)
+	assert.Contains(t, string(snap.body), `"DONE_ERROR":50`)
+}
+
+func TestResponseErrorAuth(t *testing.T) {
+	for status, code := range map[int]int64{401: codeUnauthorized, 403: codeForbidden, 400: -32602, 404: -32602, 500: -32603} {
+		err := responseError(&Response{StatusCode: status, Body: []byte(`{"message":"x"}`)})
+		var rpcErr *jsonrpc.Error
+		require.ErrorAs(t, err, &rpcErr)
+		assert.Equal(t, code, rpcErr.Code, "status %d", status)
+	}
 }

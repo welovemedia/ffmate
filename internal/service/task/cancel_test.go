@@ -287,3 +287,20 @@ func TestCleanupOfRetriedTaskIsNotCountedAsFinished(t *testing.T) {
 	svc.notifyCleanedUp(tasks)
 	assert.InDelta(t, 0, interrupted(), 0, "an interrupted task that is retried is not counted as failed")
 }
+
+func TestCancelStopsPendingRetry(t *testing.T) {
+	svc, taskRepo, _, _ := newServiceWithWebhooks(t)
+
+	retrying, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: dto.DoneError, Retries: 1, Retried: 0})
+	assert.NoError(t, err)
+	canceled, err := svc.Cancel(retrying.UUID)
+	assert.NoError(t, err)
+	assert.Equal(t, dto.DoneCanceled, canceled.Status, "a task waiting for its retry can be canceled")
+	assert.False(t, svc.mustRetryTask(canceled), "and is not retried afterwards")
+
+	failed, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: dto.DoneError, Retries: 1, Retried: 1})
+	assert.NoError(t, err)
+	unchanged, err := svc.Cancel(failed.UUID)
+	assert.NoError(t, err)
+	assert.Equal(t, dto.DoneError, unchanged.Status, "a finally failed task is left untouched")
+}

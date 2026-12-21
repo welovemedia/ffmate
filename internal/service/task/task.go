@@ -29,6 +29,7 @@ type Repository interface {
 	Add(task *model.Task) (*model.Task, error)
 	Update(task *model.Task) (*model.Task, error)
 	UpdateFields(uuid string, fields map[string]any, unlessStatus ...dto.TaskStatus) (*model.Task, error)
+	UpdateFieldsUnlessFinal(uuid string, fields map[string]any) (*model.Task, error)
 	UpdateUnlessCanceled(task *model.Task) (*model.Task, error)
 	First(uuid string) (*model.Task, error)
 	Delete(task *model.Task) error
@@ -236,17 +237,18 @@ func (s *Service) mustRetryTask(task *model.Task) bool {
 	return task.Status == dto.DoneError && task.Retries > 0 && task.Retried < task.Retries
 }
 
-// Cancel cancels a task that has not reached a final state yet. Finished tasks are left untouched.
+// Cancel cancels a task that has not reached a final state yet (also a failed task waiting for its retry).
+// Finished tasks are left untouched.
 // The status check is part of the UPDATE statement, so a concurrent final write (success / failure,
 // also from another cluster instance) is never overwritten and each task is counted as finished once.
 func (s *Service) Cancel(uuid string) (*model.Task, error) {
-	t, err := s.repository.UpdateFields(uuid, map[string]any{
+	t, err := s.repository.UpdateFieldsUnlessFinal(uuid, map[string]any{
 		"status":            dto.DoneCanceled,
 		"remaining":         -1,
 		"progress":          100,
 		"finished_at":       time.Now().UnixMilli(),
 		"client_identifier": cfg.GetString("ffmate.identifier"),
-	}, dto.DoneSuccessful, dto.DoneError, dto.DoneCanceled)
+	})
 	if err != nil {
 		return nil, err
 	}

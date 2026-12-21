@@ -51,9 +51,8 @@ func New(opts Options) (*mcp.Server, error) {
 	serverOpts := &mcp.ServerOptions{Instructions: fmt.Sprintf(instructions, opts.Server, spec.Description)}
 	if tasks != nil {
 		// tools are added by the sdk, the (deprecated) logging capability of its defaults is not used by this server
-		serverOpts.Capabilities = &mcp.ServerCapabilities{
-			Extensions: map[string]any{tasksExtension: map[string]any{}},
-		}
+		serverOpts.Capabilities = &mcp.ServerCapabilities{}
+		serverOpts.Capabilities.AddExtension(tasksExtension, nil)
 	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "ffmate", Title: "ffmate", Version: opts.Version}, serverOpts)
 
