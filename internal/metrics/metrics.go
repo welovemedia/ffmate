@@ -42,6 +42,10 @@ func gauge(name, help string) prometheus.Gauge {
 	return prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: name, Help: help})
 }
 
+func gaugeVec(name, help string, labels ...string) *prometheus.GaugeVec {
+	return prometheus.NewGaugeVec(prometheus.GaugeOpts{Namespace: namespace, Name: name, Help: help}, labels)
+}
+
 func histogram(name, help string, buckets []float64) prometheus.Histogram {
 	return prometheus.NewHistogram(prometheus.HistogramOpts{Namespace: namespace, Name: name, Help: help, Buckets: buckets})
 }
@@ -176,11 +180,22 @@ var (
  * Watchfolders
  */
 
+// The "watchfolder" label is the watchfolder's name: a small set chosen by the user (never its uuid or path).
 var (
-	WatchfolderScans        = counterVec("watchfolder_scans_total", "Number of watchfolder scans by result", "result")
-	WatchfolderScanDuration = histogram("watchfolder_scan_duration_seconds", "Duration of a watchfolder scan", scanBuckets)
-	WatchfolderFilesQueued  = counter("watchfolder_files_queued_total", "Number of files picked up by watchfolders (tasks created)")
+	WatchfolderScans        = counterVec("watchfolder_scans_total", "Number of watchfolder scans by watchfolder and result", "watchfolder", "result")
+	WatchfolderScanDuration = histogramVec("watchfolder_scan_duration_seconds", "Duration of a watchfolder scan", scanBuckets, "watchfolder")
+	WatchfolderFilesQueued  = counterVec("watchfolder_files_queued_total", "Number of files picked up by watchfolders (tasks created)", "watchfolder")
+	WatchfolderFilesPending = gaugeVec("watchfolder_files_pending", "Number of files seen by a watchfolder that wait for their growth checks", "watchfolder")
 )
+
+// DeleteWatchfolder removes all series of a watchfolder (after it has been deleted or renamed)
+func DeleteWatchfolder(name string) {
+	labels := prometheus.Labels{"watchfolder": name}
+	WatchfolderScans.DeletePartialMatch(labels)
+	WatchfolderScanDuration.DeletePartialMatch(labels)
+	WatchfolderFilesQueued.DeletePartialMatch(labels)
+	WatchfolderFilesPending.DeletePartialMatch(labels)
+}
 
 /**
  * Websocket and cluster messaging
@@ -244,7 +259,7 @@ var exposed = []prometheus.Collector{
 	TaskDuration, TaskQueueWait, FFmpegSpeed, FFmpegMediaSeconds, FFmpegWallSeconds,
 	ProcessingRuns, ProcessingDuration, ProcessingExitCodes,
 	WebhooksFired, WebhookAttempts, WebhookDeliveries, WebhookAttemptTime,
-	WatchfolderScans, WatchfolderScanDuration, WatchfolderFilesQueued,
+	WatchfolderScans, WatchfolderScanDuration, WatchfolderFilesQueued, WatchfolderFilesPending,
 	WebsocketConnections, WebsocketConnects, WebsocketDisconnects, WebsocketMessages, WebsocketDropped,
 	ClusterNotifySent, ClusterNotifyReceived, ClusterNotifyErrors, ClusterNotifyBytes, ClusterListenerEvents,
 	HTTPRequestDuration, HTTPRequestsInFlight,
