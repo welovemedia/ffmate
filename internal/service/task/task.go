@@ -35,6 +35,7 @@ type Repository interface {
 	DeleteInactive(task *model.Task) (bool, error)
 	Count() (int64, error)
 	CountUnfinishedByBatch(uuid string) (int64, error)
+	BatchTimes(uuid string) (createdAt int64, finishedAt int64, err error)
 	NextQueued(amount int, labels dto.Labels) (*[]model.Task, error)
 	FailRunningTasksForStartingClient(identifier string) ([]model.Task, error)
 	FailRunningTasksForOfflineClients() ([]model.Task, error)
@@ -144,9 +145,14 @@ func (s *Service) notifyUpdated(task *model.Task) {
 	if task.Batch != "" {
 		switch task.Status {
 		case dto.DoneSuccessful, dto.DoneError, dto.DoneCanceled:
+			// a failed task that is retried has not reached its final state yet
+			if s.mustRetryTask(task) {
+				break
+			}
 			c, _ := s.repository.CountUnfinishedByBatch(task.Batch)
-			if c == 0 {
+			if c == 0 && finishedBatches.claim(task.Batch) {
 				metrics.BatchesFinished.Inc()
+				s.observeBatchDuration(task.Batch)
 				s.webhookService.Fire(dto.BatchFinished, task.ToDTO())
 			}
 		}
@@ -180,6 +186,46 @@ func (s *Service) notifyUpdated(task *model.Task) {
 			}
 		}()
 	}
+}
+
+// observeBatchDuration records the time from the creation of a batch until its last task finished
+func (s *Service) observeBatchDuration(batch string) {
+	createdAt, finishedAt, err := s.repository.BatchTimes(batch)
+	if err != nil {
+		debug.Task.Error("failed to read batch times (batch: %s): %v", batch, err)
+		return
+	}
+	if createdAt > 0 && finishedAt >= createdAt {
+		metrics.BatchDuration.Observe(float64(finishedAt-createdAt) / 1000)
+	}
+}
+
+// batchClaims remembers recently finished batches, so two tasks of a batch finishing at the same time
+// announce (and count) the batch only once on this instance
+type batchClaims struct {
+	mu      sync.Mutex
+	claimed map[string]time.Time
+}
+
+var finishedBatches = &batchClaims{claimed: map[string]time.Time{}}
+
+// batchClaimTTL is how long a finished batch is remembered; a batch restarted later can finish again
+const batchClaimTTL = 10 * time.Second
+
+func (b *batchClaims) claim(batch string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := time.Now()
+	for k, at := range b.claimed {
+		if now.Sub(at) > batchClaimTTL {
+			delete(b.claimed, k)
+		}
+	}
+	if _, ok := b.claimed[batch]; ok {
+		return false
+	}
+	b.claimed[batch] = now
+	return true
 }
 
 func (s *Service) mustRetryTask(task *model.Task) bool {

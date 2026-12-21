@@ -250,10 +250,26 @@ func lastSignOfLife(t model.Task, clientLastSeen int64, now int64) int64 {
 	return last
 }
 
+// BatchTimes returns the creation time of the first task and the finish time of the last task of a batch
+func (r *Task) BatchTimes(uuid string) (createdAt int64, finishedAt int64, err error) {
+	var row struct {
+		CreatedAt  int64
+		FinishedAt int64
+	}
+	err = r.DB.Model(&model.Task{}).
+		Select("MIN(created_at) AS created_at, MAX(finished_at) AS finished_at").
+		Where("batch = ?", uuid).
+		Scan(&row).Error
+	return row.CreatedAt, row.FinishedAt, err
+}
+
+// CountUnfinishedByBatch counts the tasks of a batch that have not reached their final state.
+// A failed task that will be retried (retried < retries) is not final.
 func (r *Task) CountUnfinishedByBatch(uuid string) (int64, error) {
 	var count int64
 	db := r.DB.Model(&model.Task{}).
-		Where("batch = ? AND status NOT IN (?)", uuid, []dto.TaskStatus{dto.DoneSuccessful, dto.DoneError, dto.DoneCanceled}).
+		Where("batch = ?", uuid).
+		Where("status NOT IN (?) OR (status = ? AND retried < retries)", []dto.TaskStatus{dto.DoneSuccessful, dto.DoneError, dto.DoneCanceled}, dto.DoneError).
 		Count(&count)
 	return count, db.Error
 }
