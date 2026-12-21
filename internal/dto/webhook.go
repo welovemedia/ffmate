@@ -53,8 +53,77 @@ func WebhookEventNames(events []WebhookEvent) []string {
 }
 
 type NewWebhook struct {
-	Event WebhookEvent `json:"event"`
-	URL   string       `json:"url"`
+	// Global webhook event to subscribe to.
+	Event WebhookEvent `json:"event" validate:"required"`
+	// Target HTTP(S) URL that receives POST webhook deliveries.
+	URL string `json:"url" validate:"required" format:"uri" example:"https://example.com/webhooks/ffmate"`
+}
+
+// TaskWebhookEvent is an event of a webhook defined directly on a task
+type TaskWebhookEvent string
+
+const (
+	TaskWebhookCreated TaskWebhookEvent = TaskWebhookEvent(TaskCreated)
+	TaskWebhookUpdated TaskWebhookEvent = TaskWebhookEvent(TaskUpdated)
+	TaskWebhookDeleted TaskWebhookEvent = TaskWebhookEvent(TaskDeleted)
+)
+
+// NewTaskWebhook is a webhook defined directly on a task
+type NewTaskWebhook struct {
+	// Task event to subscribe to.
+	Event TaskWebhookEvent `json:"event" validate:"required"`
+	// Target HTTP(S) URL that receives POST webhook deliveries.
+	URL string `json:"url" validate:"required" format:"uri" example:"https://example.com/webhooks/ffmate"`
+}
+
+// TaskDirectWebhooks are the webhooks defined directly on a task
+type TaskDirectWebhooks []NewTaskWebhook
+
+// PresetWebhookEvent is an event of a webhook defined on a preset
+type PresetWebhookEvent string
+
+const (
+	PresetWebhookPresetCreated PresetWebhookEvent = PresetWebhookEvent(PresetCreated)
+	PresetWebhookPresetUpdated PresetWebhookEvent = PresetWebhookEvent(PresetUpdated)
+	PresetWebhookPresetDeleted PresetWebhookEvent = PresetWebhookEvent(PresetDeleted)
+	PresetWebhookTaskCreated   PresetWebhookEvent = PresetWebhookEvent(TaskCreated)
+	PresetWebhookTaskUpdated   PresetWebhookEvent = PresetWebhookEvent(TaskUpdated)
+	PresetWebhookTaskDeleted   PresetWebhookEvent = PresetWebhookEvent(TaskDeleted)
+)
+
+// NewPresetWebhook is a webhook defined on a preset
+type NewPresetWebhook struct {
+	// Preset or task event to subscribe to.
+	Event PresetWebhookEvent `json:"event" validate:"required"`
+	// Target HTTP(S) URL that receives POST webhook deliveries.
+	URL string `json:"url" validate:"required" format:"uri" example:"https://example.com/webhooks/ffmate"`
+}
+
+// PresetDirectWebhooks are the webhooks defined on a preset
+type PresetDirectWebhooks []NewPresetWebhook
+
+// ToDirectWebhooks converts the request type to the stored type (nil stays nil)
+func (w *TaskDirectWebhooks) ToDirectWebhooks() *DirectWebhooks {
+	if w == nil {
+		return nil
+	}
+	out := make(DirectWebhooks, len(*w))
+	for i, wh := range *w {
+		out[i] = NewWebhook{Event: WebhookEvent(wh.Event), URL: wh.URL}
+	}
+	return &out
+}
+
+// ToDirectWebhooks converts the request type to the stored type (nil stays nil)
+func (w *PresetDirectWebhooks) ToDirectWebhooks() *DirectWebhooks {
+	if w == nil {
+		return nil
+	}
+	out := make(DirectWebhooks, len(*w))
+	for i, wh := range *w {
+		out[i] = NewWebhook{Event: WebhookEvent(wh.Event), URL: wh.URL}
+	}
+	return &out
 }
 
 type Webhook struct {

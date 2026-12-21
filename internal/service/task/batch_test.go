@@ -45,7 +45,9 @@ func TestBatchFinishedOnceWithDuration(t *testing.T) {
 	assert.Equal(t, count+1, newCount, "one observation per batch")
 	assert.InDelta(t, 30, newSum-sum, 1, "from the creation of the batch until its last task finished")
 	assert.InDelta(t, 1, finishedBatches(), 0)
-	assert.Eventually(t, func() bool { return rec.count(dto.BatchFinished, tasks[0].UUID)+rec.count(dto.BatchFinished, tasks[1].UUID)+rec.count(dto.BatchFinished, tasks[2].UUID) == 1 }, 5*time.Second, 50*time.Millisecond)
+	assert.Eventually(t, func() bool {
+		return rec.count(dto.BatchFinished, tasks[0].UUID)+rec.count(dto.BatchFinished, tasks[1].UUID)+rec.count(dto.BatchFinished, tasks[2].UUID) == 1
+	}, 5*time.Second, 50*time.Millisecond)
 }
 
 func TestBatchWithRetryingTaskIsNotFinished(t *testing.T) {

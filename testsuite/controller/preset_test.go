@@ -26,13 +26,13 @@ var newPreset = &dto.NewPreset{
 		SidecarPath: "/dev/null",
 		ScriptPath:  "/dev/null",
 	},
-	PostProcessing: &dto.NewPrePostProcessing{
+	PostProcessing: &dto.NewPostProcessing{
 		SidecarPath: "/dev/null",
 		ScriptPath:  "/dev/null",
 	},
-	Webhooks: &dto.DirectWebhooks{
-		dto.NewWebhook{
-			Event: dto.TaskCreated,
+	Webhooks: &dto.PresetDirectWebhooks{
+		dto.NewPresetWebhook{
+			Event: dto.PresetWebhookTaskCreated,
 			URL:   "https://example.com",
 		},
 	},

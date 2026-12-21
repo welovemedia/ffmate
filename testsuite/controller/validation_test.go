@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -82,4 +83,27 @@ func TestWebhookEventValidation(t *testing.T) {
 			assert.Equal(t, http.StatusUnprocessableEntity, status, "%s event %q must be rejected", c.path, event)
 		}
 	}
+}
+
+func TestBatchValidation(t *testing.T) {
+	server := testsuite.InitServer(t)
+	post := func(body string) int {
+		request := testsuite.NewRequest(http.MethodPost, "/api/v1/batches", strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		response := server.TestRequest(request)
+		_ = response.Body.Close()
+		return response.StatusCode
+	}
+
+	for _, invalid := range []string{
+		`{}`,
+		`{"tasks":[]}`,
+		`{"tasks":[{"retries":-5,"webhooks":[{"event":"not.real","url":"not-a-url"}]}]}`,
+		`{"tasks":[{"name":"no command or preset"}]}`,
+		`{"tasks":[{"name":"ok","command":"-y"},{"name":"bad","command":"-y","priority":-1}]}`,
+		`{"tasks":[{"name":"ok","command":"-y","webhooks":[{"event":"preset.created","url":"https://example.com"}]}]}`,
+	} {
+		assert.Equal(t, http.StatusUnprocessableEntity, post(invalid), invalid)
+	}
+	assert.Equal(t, http.StatusOK, post(`{"tasks":[{"name":"a","command":"-y"},{"name":"b","command":"-y","webhooks":[{"event":"task.created","url":"https://example.com"}]}]}`))
 }

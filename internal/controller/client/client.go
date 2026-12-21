@@ -36,8 +36,8 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Summary List all clients
 // @Description List all existing client
 // @Tags clients
-// @Param page query int false "the page of a pagination request (min 0)"
-// @Param perPage query int false "the amount of results of a pagination request (min 1; max: 100)"
+// @Param page query int false "Zero-based page index" minimum(0) default(0)
+// @Param perPage query int false "Maximum number of results per page" minimum(1) maximum(100) default(100)
 // @Produce json
 // @Success 200 {object} []dto.Client
 // @ID listClients

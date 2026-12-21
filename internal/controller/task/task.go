@@ -47,7 +47,7 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 	router.Patch("/tasks/{uuid}/cancel", c.cancel).SetMeta(middleware.MetaAccess, middleware.AccessWrite)
 	router.Patch("/tasks/{uuid}/restart", c.restart).SetMeta(middleware.MetaAccess, middleware.AccessWrite)
 
-	router.Post("/batches", c.addBatch).SetMeta(middleware.MetaAccess, middleware.AccessWrite)
+	router.Post("/batches", c.addBatch).ValidateBody(NewBatchRequest).SetMeta(middleware.MetaAccess, middleware.AccessWrite)
 	router.Get("/batches/{uuid}", c.getBatch).ValidateQuery(validate.PaginationRequest).SetMeta(middleware.MetaAccess, middleware.AccessRead)
 }
 
@@ -79,11 +79,11 @@ func (c *Controller) delete(response *goyave.Response, request *goyave.Request) 
 // @Summary List all tasks
 // @Description List all existing tasks
 // @Tags tasks
-// @Param page query int false "the page of a pagination request (min 0)"
-// @Param perPage query int false "the amount of results of a pagination request (min 1; max: 100)"
+// @Param page query int false "Zero-based page index" minimum(0) default(0)
+// @Param perPage query int false "Maximum number of results per page" minimum(1) maximum(100) default(100)
 // @Produce json
 // @Success 200 {object} []dto.Task
-// @Param status query string false "filter tasks by status" Enums(ALL, QUEUED, RUNNING, PRE_PROCESSING, POST_PROCESSING, DONE_SUCCESSFUL, DONE_ERROR, DONE_CANCELED)
+// @Param status query string false "filter tasks by status" default(ALL) Enums(ALL, QUEUED, RUNNING, PRE_PROCESSING, POST_PROCESSING, DONE_SUCCESSFUL, DONE_ERROR, DONE_CANCELED)
 // @ID listTasks
 // @Router /tasks [get]
 func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
@@ -112,8 +112,8 @@ func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 // @Param uuid path string true "the batch uuid"
 // @Produce json
 // @Success 200 {object} dto.Batch
-// @Param page query int false "the page of a pagination request (min 0)"
-// @Param perPage query int false "the amount of results of a pagination request (min 1; max: 100)"
+// @Param page query int false "Zero-based page index" minimum(0) default(0)
+// @Param perPage query int false "Maximum number of results per page" minimum(1) maximum(100) default(100)
 // @ID getBatch
 // @Router /batches/{uuid} [get]
 func (c *Controller) getBatch(response *goyave.Response, request *goyave.Request) {

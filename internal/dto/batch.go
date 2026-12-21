@@ -1,7 +1,8 @@
 package dto
 
 type NewBatch struct {
-	Tasks []*NewTask `json:"tasks"`
+	// Non-empty list of tasks to enqueue together under a single batch UUID.
+	Tasks []*NewTask `json:"tasks" validate:"required,min=1"`
 }
 
 type Batch struct {
