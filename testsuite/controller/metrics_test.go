@@ -77,4 +77,18 @@ func TestMetricsEndpointExposesClusterStateAndRuntime(t *testing.T) {
 		assert.Contains(t, string(body), name)
 	}
 	assert.NotContains(t, string(body), "umami", "umami is telemetry only")
+	assert.NotContains(t, string(body), `cluster=""`, "ffmate_info has the cluster uuid of the client record")
+	assert.NotContains(t, string(body), "presets_global", "global preset names are free text and telemetry only")
+}
+
+func TestHTTPMetricRecordsUnknownPaths(t *testing.T) {
+	server := testsuite.InitServer(t)
+	before, _ := requestCount(t, http.MethodGet, "unmatched")
+
+	response := server.TestRequest(testsuite.NewRequest(http.MethodGet, "/does/not/exist", nil))
+	_ = response.Body.Close()
+	assert.Equal(t, http.StatusNotFound, response.StatusCode)
+
+	after, _ := requestCount(t, http.MethodGet, "unmatched")
+	assert.Equal(t, before+1, after, "requests to unknown paths are recorded as route=unmatched")
 }
