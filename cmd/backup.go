@@ -117,6 +117,13 @@ func backupRestore(cmd *cobra.Command, args []string) error {
 // If mustExist is set, a sqlite database must exist already (instead of creating an empty one).
 // check (optional) is called with the resolved database before connecting to it.
 func withBackupRepository(cmd *cobra.Command, mustExist bool, check func(database string) error, fn func(r *repository.Backup) error) error {
+	return withDatabase(cmd, mustExist, check, func(db *gorm.DB) error { return fn(&repository.Backup{DB: db}) })
+}
+
+// withDatabase connects to the database given by the --database flag, migrates it and calls fn.
+// If mustExist is set, a sqlite database must exist already (instead of creating an empty one).
+// check (optional) is called with the resolved database before connecting to it.
+func withDatabase(cmd *cobra.Command, mustExist bool, check func(database string) error, fn func(db *gorm.DB) error) error {
 	cmd.SilenceUsage = true
 	debugo.SetNamespace(viper.GetString("debug"))
 
@@ -144,7 +151,7 @@ func withBackupRepository(cmd *cobra.Command, mustExist bool, check func(databas
 	defer func() { _ = server.CloseDB() }()
 
 	migrateDatabase(server.DB())
-	return fn(&repository.Backup{DB: server.DB()})
+	return fn(server.DB())
 }
 
 // migrateDatabase creates / updates all tables, the same way the server does on startup
