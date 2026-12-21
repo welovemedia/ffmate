@@ -13,7 +13,7 @@ type WebhookExecution struct {
 	Request   *dto.WebhookRequest  `gorm:"json" json:"request"`
 	Response  *dto.WebhookResponse `gorm:"json" json:"response"`
 	DeletedAt gorm.DeletedAt       `gorm:"index" json:"-"`
-	UUID      string               `json:"uuid"`
+	UUID      string               `gorm:"index" json:"uuid"`
 	Event     dto.WebhookEvent     `json:"event"`
 	URL       string               `json:"url"`
 	ID        uint                 `gorm:"primarykey" json:"-"`

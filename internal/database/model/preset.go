@@ -18,7 +18,7 @@ type Preset struct {
 	OutputFile     string                    `json:"outputFile"`
 	Command        string                    `json:"command"`
 	Labels         []Label                   `gorm:"many2many:preset_labels;" json:"labels"`
-	UUID           string                    `json:"uuid"`
+	UUID           string                    `gorm:"index" json:"uuid"`
 	Description    string                    `json:"description"`
 	Retries        int                       `json:"retries"`
 	Priority       uint                      `json:"priority"`

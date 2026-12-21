@@ -19,6 +19,10 @@ type Task struct {
 
 func (r *Task) Setup() *Task {
 	_ = r.DB.AutoMigrate(&model.Task{})
+	// replaced by idx_tasks_deleted_created (deleted_at, created_at), which also serves the sorted task list
+	if r.DB.Migrator().HasIndex(&model.Task{}, "idx_tasks_deleted_at") {
+		_ = r.DB.Migrator().DropIndex(&model.Task{}, "idx_tasks_deleted_at")
+	}
 	return r
 }
 
