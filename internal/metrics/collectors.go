@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -101,6 +102,28 @@ func (infoCollector) Collect(ch chan<- prometheus.Metric) {
 }
 
 /**
+ * Instance labels (ffmate_instance_labels)
+ */
+
+var instanceLabelsDesc = prometheus.NewDesc(namespace+"_instance_labels", "Labels of this instance (--labels), one series per label (always 1)", []string{"label"}, nil)
+
+type instanceLabelsCollector struct{}
+
+func (instanceLabelsCollector) Describe(ch chan<- *prometheus.Desc) { ch <- instanceLabelsDesc }
+
+func (instanceLabelsCollector) Collect(ch chan<- prometheus.Metric) {
+	seen := map[string]struct{}{}
+	for _, label := range cfg.GetOrDefault("ffmate.labels", []string{}) {
+		label = strings.TrimSpace(label)
+		if _, ok := seen[label]; ok || label == "" {
+			continue
+		}
+		seen[label] = struct{}{}
+		ch <- prometheus.MustNewConstMetric(instanceLabelsDesc, prometheus.GaugeValue, 1, label)
+	}
+}
+
+/**
  * Cluster state (read from the database at scrape time)
  *
  * Every instance sharing a database reports the same values, so aggregate them with
@@ -121,7 +144,28 @@ var (
 	clusterClientsDesc = prometheus.NewDesc(namespace+"_cluster_clients", "Number of known clients (instances) by state: online, offline = not seen for 60s (crashed), stopped = stopped cleanly or not seen for 7 days", []string{"state"}, nil)
 	clusterOldestDesc  = prometheus.NewDesc(namespace+"_cluster_oldest_queued_task_age_seconds", "Time the longest waiting task has been queued since it was last (re-)queued (0 if none is queued)", nil, nil)
 	clusterErrorsDesc  = prometheus.NewDesc(namespace+"_cluster_state_errors_total", "Number of failed database queries for the cluster state metrics", nil, nil)
+
+	clusterQueuedByPriorityDesc = prometheus.NewDesc(namespace+"_cluster_tasks_queued_by_priority", "Number of queued tasks by priority band: low (< 50), normal (50-89), high (>= 90)", []string{"priority"}, nil)
+	clusterQueuedByLabelDesc    = prometheus.NewDesc(namespace+"_cluster_tasks_queued_by_label", "Number of queued tasks by label (none = tasks without labels); a task with several labels counts once per label", []string{"label"}, nil)
+	clusterClientLastSeenDesc   = prometheus.NewDesc(namespace+"_cluster_client_last_seen_timestamp_seconds", "Time of the last heartbeat of each known instance (instances not seen for 7 days are left out)", []string{"identifier"}, nil)
+	clusterClientSlotsDesc      = prometheus.NewDesc(namespace+"_cluster_client_max_concurrent_tasks", "Maximum number of concurrent tasks of each online instance", []string{"identifier"}, nil)
 )
+
+// Priority bands (label "priority")
+const (
+	PriorityLow    = "low"
+	PriorityNormal = "normal"
+	PriorityHigh   = "high"
+)
+
+// priorityBands are the priority bands with the lowest priority of each band, highest first
+var priorityBands = []struct {
+	name string
+	min  int
+}{{PriorityHigh, 90}, {PriorityNormal, 50}, {PriorityLow, 0}}
+
+// labelNone is the "label" value of queued tasks without labels
+const labelNone = "none"
 
 var taskStatuses = []dto.TaskStatus{dto.Queued, dto.PreProcessing, dto.Running, dto.PostProcessing, dto.DoneSuccessful, dto.DoneError, dto.DoneCanceled}
 
@@ -131,6 +175,12 @@ type clusterSnapshot struct {
 	clientsOffline float64
 	clientsStopped float64
 	oldestQueued   float64
+
+	queuedByPriority map[string]float64
+	queuedByLabel    map[string]float64
+	// clientLastSeen and clientSlots are keyed by client identifier
+	clientLastSeen map[string]float64
+	clientSlots    map[string]float64
 }
 
 type clusterStateCollector struct {
@@ -153,6 +203,10 @@ func (c *clusterStateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- clusterClientsDesc
 	ch <- clusterOldestDesc
 	ch <- clusterErrorsDesc
+	ch <- clusterQueuedByPriorityDesc
+	ch <- clusterQueuedByLabelDesc
+	ch <- clusterClientLastSeenDesc
+	ch <- clusterClientSlotsDesc
 }
 
 func (c *clusterStateCollector) Collect(ch chan<- prometheus.Metric) {
@@ -164,6 +218,18 @@ func (c *clusterStateCollector) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(clusterClientsDesc, prometheus.GaugeValue, snap.clientsOffline, "offline")
 		ch <- prometheus.MustNewConstMetric(clusterClientsDesc, prometheus.GaugeValue, snap.clientsStopped, "stopped")
 		ch <- prometheus.MustNewConstMetric(clusterOldestDesc, prometheus.GaugeValue, snap.oldestQueued)
+		for _, band := range priorityBands {
+			ch <- prometheus.MustNewConstMetric(clusterQueuedByPriorityDesc, prometheus.GaugeValue, snap.queuedByPriority[band.name], band.name)
+		}
+		for label, count := range snap.queuedByLabel {
+			ch <- prometheus.MustNewConstMetric(clusterQueuedByLabelDesc, prometheus.GaugeValue, count, label)
+		}
+		for identifier, lastSeen := range snap.clientLastSeen {
+			ch <- prometheus.MustNewConstMetric(clusterClientLastSeenDesc, prometheus.GaugeValue, lastSeen, identifier)
+		}
+		for identifier, slots := range snap.clientSlots {
+			ch <- prometheus.MustNewConstMetric(clusterClientSlotsDesc, prometheus.GaugeValue, slots, identifier)
+		}
 	}
 	ch <- prometheus.MustNewConstMetric(clusterErrorsDesc, prometheus.CounterValue, float64(c.errors.Load()))
 }
@@ -194,11 +260,18 @@ func (c *clusterStateCollector) snapshot() *clusterSnapshot {
 }
 
 func queryClusterState(db *gorm.DB) (*clusterSnapshot, error) {
+	defer ObserveQuery(QueryClusterState, time.Now())
 	ctx, cancel := context.WithTimeout(context.Background(), clusterStateTimeout)
 	defer cancel()
 	tx := db.WithContext(ctx)
 
-	snap := &clusterSnapshot{tasks: map[dto.TaskStatus]float64{}}
+	snap := &clusterSnapshot{
+		tasks:            map[dto.TaskStatus]float64{},
+		queuedByPriority: map[string]float64{},
+		queuedByLabel:    map[string]float64{},
+		clientLastSeen:   map[string]float64{},
+		clientSlots:      map[string]float64{},
+	}
 
 	var rows []struct {
 		Status dto.TaskStatus
@@ -239,7 +312,72 @@ func queryClusterState(db *gorm.DB) (*clusterSnapshot, error) {
 		snap.oldestQueued = max(0, time.Since(time.UnixMilli(oldest.Int64)).Seconds())
 	}
 
+	if err := queryQueued(tx, snap); err != nil {
+		return nil, err
+	}
+	if err := queryClients(tx, snap, threshold, staleThreshold); err != nil {
+		return nil, err
+	}
+
 	return snap, nil
+}
+
+// queryQueued reads the queued tasks by priority band and by label
+func queryQueued(tx *gorm.DB, snap *clusterSnapshot) error {
+	var byPriority []struct {
+		Priority int
+		Count    int64
+	}
+	if err := tx.Model(&model.Task{}).Where("status = ?", dto.Queued).
+		Select("priority, COUNT(*) AS count").Group("priority").Scan(&byPriority).Error; err != nil {
+		return err
+	}
+	for _, r := range byPriority {
+		for _, band := range priorityBands {
+			if r.Priority >= band.min {
+				snap.queuedByPriority[band.name] += float64(r.Count)
+				break
+			}
+		}
+	}
+
+	var byLabel []struct {
+		Label string
+		Count int64
+	}
+	if err := tx.Model(&model.Task{}).Where("tasks.status = ?", dto.Queued).
+		Joins("JOIN task_labels ON task_labels.task_id = tasks.id").
+		Joins("JOIN labels ON labels.id = task_labels.label_id").
+		Select("labels.value AS label, COUNT(*) AS count").Group("labels.value").Scan(&byLabel).Error; err != nil {
+		return err
+	}
+	for _, r := range byLabel {
+		snap.queuedByLabel[r.Label] = float64(r.Count)
+	}
+	var withoutLabels int64
+	if err := tx.Model(&model.Task{}).Where("tasks.status = ?", dto.Queued).
+		Where("NOT EXISTS (SELECT 1 FROM task_labels WHERE task_labels.task_id = tasks.id)").
+		Count(&withoutLabels).Error; err != nil {
+		return err
+	}
+	snap.queuedByLabel[labelNone] = float64(withoutLabels)
+	return nil
+}
+
+// queryClients reads the last heartbeat of every known instance and the slots of every online instance
+func queryClients(tx *gorm.DB, snap *clusterSnapshot, onlineThreshold, staleThreshold int64) error {
+	var clients []model.Client
+	if err := tx.Model(&model.Client{}).Select("identifier", "last_seen", "max_concurrent_tasks").
+		Where("last_seen >= ?", staleThreshold).Find(&clients).Error; err != nil {
+		return err
+	}
+	for _, c := range clients {
+		snap.clientLastSeen[c.Identifier] = float64(c.LastSeen) / 1000
+		if c.LastSeen >= onlineThreshold {
+			snap.clientSlots[c.Identifier] = float64(c.MaxConcurrentTasks)
+		}
+	}
+	return nil
 }
 
 // StatusClass maps an http status code to its class label (2xx, 3xx, 4xx, 5xx)

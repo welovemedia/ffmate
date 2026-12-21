@@ -8,6 +8,8 @@
 package metrics
 
 import (
+	"time"
+
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 )
@@ -28,6 +30,7 @@ var (
 	speedBuckets    = []float64{0.1, 0.25, 0.5, 1, 1.5, 2, 4, 8, 16, 32, 64, 128}
 	webhookBuckets  = []float64{0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 	scanBuckets     = []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 15, 60}
+	queryBuckets    = []float64{0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5}
 	// 32 MiB .. 32 GiB
 	memoryBuckets = prometheus.ExponentialBuckets(32<<20, 2, 11)
 )
@@ -229,6 +232,24 @@ var (
 )
 
 /**
+ * Database
+ */
+
+// Database queries (label "query")
+const (
+	QueryQueuePoll    = "queue_poll"
+	QueryClusterState = "cluster_state"
+	QueryCleanup      = "cleanup"
+)
+
+var DBQueryDuration = histogramVec("db_query_duration_seconds", "Duration of selected database queries: queue_poll (next queued tasks), cluster_state (metrics), cleanup (tasks of crashed instances)", queryBuckets, "query")
+
+// ObserveQuery records the duration of a database query since start; use it with defer
+func ObserveQuery(query string, start time.Time) {
+	DBQueryDuration.WithLabelValues(query).Observe(time.Since(start).Seconds())
+}
+
+/**
  * HTTP
  */
 
@@ -279,6 +300,8 @@ var exposed = []prometheus.Collector{
 	HTTPRequestDuration, HTTPRequestsInFlight,
 
 	infoCollector{},
+	instanceLabelsCollector{},
+	DBQueryDuration,
 	clusterState,
 }
 

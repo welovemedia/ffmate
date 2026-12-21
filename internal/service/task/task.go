@@ -71,7 +71,9 @@ func NewService(repository Repository, presetService *preset.Service, webhookSer
 // cleanupProcessor fails running jobs of offline (crashed) clients
 func (s *Service) cleanupProcessor() {
 	// fail active tasks that belong to current identifier on startup (crashed client)
+	start := time.Now()
 	tasks, err := s.repository.FailRunningTasksForStartingClient(cfg.GetString("ffmate.identifier"))
+	metrics.ObserveQuery(metrics.QueryCleanup, start)
 	if err != nil {
 		debug.Task.Error("failed to clean up running tasks on startup: %v", err)
 	}
@@ -85,7 +87,9 @@ func (s *Service) cleanupProcessor() {
 	if cfg.GetBool("ffmate.isCluster") {
 		for {
 			time.Sleep(5 * time.Second)
+			start := time.Now()
 			tasks, err := s.repository.FailRunningTasksForOfflineClients()
+			metrics.ObserveQuery(metrics.QueryCleanup, start)
 			if err != nil {
 				debug.Task.Error("failed to clean up running tasks of offline clients: %v", err)
 			}
@@ -608,7 +612,9 @@ func (s *Service) processQueue() {
 			continue
 		}
 
+		start := time.Now()
 		task, err := s.repository.NextQueued(maxConcurrentTasks-taskQueueLength, cfg.GetStringSlice("ffmate.labels"))
+		metrics.ObserveQuery(metrics.QueryQueuePoll, start)
 		if err != nil {
 			debug.Log.Error("failed to receive queued task from db: %v", err)
 			continue

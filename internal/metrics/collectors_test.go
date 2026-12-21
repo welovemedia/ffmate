@@ -69,3 +69,53 @@ func TestClientStates(t *testing.T) {
 	assert.InDelta(t, 1, snap.clientsOffline, 0, "only the crashed instance is offline")
 	assert.InDelta(t, 3, snap.clientsStopped, 0, "cleanly stopped and long gone instances are stopped")
 }
+
+func TestQueuedByPriorityAndLabel(t *testing.T) {
+	db := testserver.New(t).DB()
+	(&repository.Client{DB: db}).Setup()
+	taskRepo := (&repository.Task{DB: db}).Setup()
+
+	add := func(status dto.TaskStatus, priority uint, labels ...string) {
+		var l []model.Label
+		for _, v := range labels {
+			l = append(l, model.Label{Value: v})
+		}
+		_, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: status, Priority: priority, Labels: l})
+		assert.NoError(t, err)
+	}
+	add(dto.Queued, 10, "gpu")
+	add(dto.Queued, 90, "gpu", "fast")
+	add(dto.Queued, 50)
+	add(dto.Running, 100, "gpu") // not queued
+
+	snap, err := queryClusterState(db)
+	assert.NoError(t, err)
+	assert.InDelta(t, 1, snap.queuedByPriority[PriorityLow], 0)
+	assert.InDelta(t, 1, snap.queuedByPriority[PriorityNormal], 0)
+	assert.InDelta(t, 1, snap.queuedByPriority[PriorityHigh], 0)
+	assert.InDelta(t, 2, snap.queuedByLabel["gpu"], 0)
+	assert.InDelta(t, 1, snap.queuedByLabel["fast"], 0)
+	assert.InDelta(t, 1, snap.queuedByLabel[labelNone], 0)
+}
+
+func TestClientLastSeenAndSlots(t *testing.T) {
+	db := testserver.New(t).DB()
+	(&repository.Client{DB: db}).Setup()
+	(&repository.Task{DB: db}).Setup()
+
+	now := time.Now()
+	add := func(identifier string, lastSeen time.Time, slots int) {
+		assert.NoError(t, db.Create(&model.Client{Identifier: identifier, LastSeen: lastSeen.UnixMilli(), MaxConcurrentTasks: slots}).Error)
+	}
+	add("a", now, 2)
+	add("b", now, 4)
+	add("crashed", now.Add(-5*time.Minute), 8)
+	add("gone", now.Add(-8*24*time.Hour), 16)
+
+	snap, err := queryClusterState(db)
+	assert.NoError(t, err)
+	assert.InDelta(t, float64(now.Add(-5*time.Minute).UnixMilli())/1000, snap.clientLastSeen["crashed"], 0.001)
+	assert.Contains(t, snap.clientLastSeen, "a")
+	assert.NotContains(t, snap.clientLastSeen, "gone", "instances not seen for 7 days are left out")
+	assert.Equal(t, map[string]float64{"a": 2, "b": 4}, snap.clientSlots, "slots of online instances only")
+}
