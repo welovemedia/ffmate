@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os/exec"
 	"regexp"
@@ -90,9 +91,17 @@ func (s *Service) Execute(request *ExecutionRequest) error {
 
 		reDuration := regexp.MustCompile(`Duration: (\d+:\d+:\d+\.\d+)`)
 
-		scanner := bufio.NewScanner(stderrPipe)
-		for scanner.Scan() {
-			line := scanner.Text()
+		reader := bufio.NewReader(stderrPipe)
+		for {
+			line, err := readLine(reader, maxLineLength)
+			if err != nil {
+				if !errors.Is(err, io.EOF) {
+					debug.FFmpeg.Error("FFMPEG - error reading progress: %v\n", err)
+				}
+				// keep draining, so ffmpeg never blocks on a full pipe and cmd.Wait() returns
+				_, _ = io.Copy(io.Discard, stderrPipe)
+				break
+			}
 			stderrBuf.WriteString(line + "\n")
 			if match := reDuration.FindStringSubmatch(line); match != nil {
 				durationStr := match[1]
@@ -112,9 +121,6 @@ func (s *Service) Execute(request *ExecutionRequest) error {
 				request.UpdateFunc(p, remainingTime)
 			}
 		}
-		if err := scanner.Err(); err != nil {
-			debug.FFmpeg.Error("FFMPEG - error reading progress: %v\n", err)
-		}
 
 		err = cmd.Wait()
 		stderr := stderrBuf.String()
@@ -124,6 +130,36 @@ func (s *Service) Execute(request *ExecutionRequest) error {
 		observeSpeed(mediaTime, time.Since(startedAt).Seconds())
 	}
 	return nil
+}
+
+// maxLineLength is the longest stderr line kept; the rest of a longer line is skipped
+const maxLineLength = 64 * 1024
+
+// readLine reads the next line without its line ending. Lines longer than max are cut short
+// (the rest is read and discarded), so a single long line never stops reading the output.
+// The last line is returned without error even if it has no line ending; io.EOF is returned after it.
+func readLine(r *bufio.Reader, max int) (string, error) {
+	var line []byte
+	read := false
+	for {
+		chunk, isPrefix, err := r.ReadLine()
+		if err != nil {
+			if read {
+				return string(line), nil
+			}
+			return "", err
+		}
+		read = true
+		if room := max - len(line); room > 0 {
+			if len(chunk) > room {
+				chunk = chunk[:room]
+			}
+			line = append(line, chunk...)
+		}
+		if !isPrefix {
+			return string(line), nil
+		}
+	}
 }
 
 // parseOutTime returns the processed media time in seconds of an "out_time_us=" line of the -progress output
