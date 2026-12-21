@@ -125,6 +125,7 @@ func (s *Service) Update(uuid string, newWatchfolder *dto.NewWatchfolder) (*mode
 		return nil, errors.New("watchfolder for given uuid not found")
 	}
 
+	oldName := w.Name
 	w.Name = newWatchfolder.Name
 	w.Description = newWatchfolder.Description
 	w.Path = newWatchfolder.Path
@@ -142,6 +143,9 @@ func (s *Service) Update(uuid string, newWatchfolder *dto.NewWatchfolder) (*mode
 	}
 
 	debug.Watchfolder.Info("updated watchfolder (uuid: %s)", w.UUID)
+	if oldName != w.Name {
+		metrics.DeleteWatchfolder(oldName)
+	}
 
 	metrics.WatchfoldersUpdated.Inc()
 	s.webhookService.Fire(dto.WatchfolderUpdated, w.ToDTO())
@@ -176,6 +180,7 @@ func (s *Service) Delete(uuid string) error {
 	}
 
 	debug.Watchfolder.Info("deleted watchfolder (uuid: %s)", uuid)
+	metrics.DeleteWatchfolder(w.Name)
 
 	metrics.WatchfoldersDeleted.Inc()
 	s.webhookService.Fire(dto.WatchfolderDeleted, w.ToDTO())
@@ -250,6 +255,9 @@ func (s *Service) processWatchfolder(watchfolder *model.Watchfolder) {
 	isCluster := cfg.GetBool("ffmate.isCluster")
 	// interval holds the most recently loaded value, so updates take effect from the next iteration on
 	interval := watchfolder.Interval
+	// name is the metrics label of this watchfolder; its series are removed when it is renamed or deleted
+	name := watchfolder.Name
+	defer func() { metrics.DeleteWatchfolder(name) }()
 	for {
 		duration := time.Duration(max(interval, 1)) * time.Second
 		next := time.Now().Truncate(duration).Add(duration)
@@ -272,6 +280,10 @@ func (s *Service) processWatchfolder(watchfolder *model.Watchfolder) {
 			return
 		}
 		interval = wf.Interval
+		if wf.Name != name {
+			metrics.DeleteWatchfolder(name)
+			name = wf.Name
+		}
 		if wf.Suspended {
 			debug.Watchfolder.Debug("watchfolder skipped as it is suspended (uuid: %s)", wf.UUID)
 			continue
@@ -289,16 +301,17 @@ func (s *Service) processWatchfolder(watchfolder *model.Watchfolder) {
 
 		scanStart := time.Now()
 		err = s.scanWatchfolder(wf, &fileStates)
-		metrics.WatchfolderScanDuration.Observe(time.Since(scanStart).Seconds())
+		metrics.WatchfolderScanDuration.WithLabelValues(wf.Name).Observe(time.Since(scanStart).Seconds())
+		metrics.WatchfolderFilesPending.WithLabelValues(wf.Name).Set(float64(countFiles(&fileStates)))
 
 		// persist the result of this scan, a successful scan clears a previous error
 		var scanError string
 		if err != nil {
 			scanError = err.Error()
 			debug.Watchfolder.Error("walking watchfolder directory failed (uuid: %s): %v", watchfolder.UUID, err)
-			metrics.WatchfolderScans.WithLabelValues(metrics.ResultError).Inc()
+			metrics.WatchfolderScans.WithLabelValues(wf.Name, metrics.ResultError).Inc()
 		} else {
-			metrics.WatchfolderScans.WithLabelValues(metrics.ResultSuccess).Inc()
+			metrics.WatchfolderScans.WithLabelValues(wf.Name, metrics.ResultSuccess).Inc()
 		}
 
 		updated, err := s.repository.UpdateScanResult(wf.UUID, time.Now().UnixMilli(), scanError)
@@ -313,6 +326,16 @@ func (s *Service) processWatchfolder(watchfolder *model.Watchfolder) {
 // scanWatchfolder walks the watchfolder directory recursively and creates a task (and a .lock file)
 // for every file that is ready for processing
 func (s *Service) scanWatchfolder(wf *model.Watchfolder, fileStates *sync.Map) error {
+	seen := map[string]struct{}{}
+	defer func() {
+		// forget files that are gone (deleted or moved while waiting for their growth checks)
+		fileStates.Range(func(key, _ any) bool {
+			if _, ok := seen[key.(string)]; !ok {
+				fileStates.Delete(key)
+			}
+			return true
+		})
+	}()
 	return filepath.Walk(wf.Path, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
@@ -330,6 +353,7 @@ func (s *Service) scanWatchfolder(wf *model.Watchfolder, fileStates *sync.Map) e
 		}
 
 		// determine if the file is ready for processing
+		seen[path] = struct{}{}
 		if !s.shouldProcessFile(path, info, fileStates, wf.GrowthChecks) {
 			return nil
 		}
@@ -401,6 +425,16 @@ func (s *Service) shouldProcessFile(path string, info os.FileInfo, fileStates *s
 	return fileState.Attempts >= growthChecks
 }
 
+// countFiles returns the number of files waiting for their growth checks
+func countFiles(fileStates *sync.Map) int {
+	n := 0
+	fileStates.Range(func(_, _ any) bool {
+		n++
+		return true
+	})
+	return n
+}
+
 func matchExtension(path, ext string) bool {
 	ext = strings.TrimPrefix(ext, ".")
 	if ext == "" {
@@ -462,7 +496,7 @@ func (s *Service) createTask(path string, watchfolder *model.Watchfolder) error 
 		debug.Log.Error("failed to create task for watchfolder (uuid: %s) file: %s: %v", watchfolder.UUID, path, err)
 		return err
 	}
-	metrics.WatchfolderFilesQueued.Inc()
+	metrics.WatchfolderFilesQueued.WithLabelValues(watchfolder.Name).Inc()
 	debug.Watchfolder.Debug("created new task for watchfolder (uuid: %s), file: '%s'", watchfolder.UUID, path)
 	return nil
 }

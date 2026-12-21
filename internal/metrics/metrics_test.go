@@ -55,8 +55,8 @@ func TestTelemetrySnapshotKeepsLegacyContract(t *testing.T) {
 
 	WebhooksFired.WithLabelValues(WebhookGlobal).Inc()
 	WebhooksFired.WithLabelValues(WebhookDirect).Add(2)
-	WatchfolderScans.WithLabelValues(ResultSuccess).Inc()
-	WatchfolderScans.WithLabelValues(ResultError).Inc()
+	WatchfolderScans.WithLabelValues("wf", ResultSuccess).Inc()
+	WatchfolderScans.WithLabelValues("wf", ResultError).Inc()
 	LegacyRestAPI.WithLabelValues("GET", "/api/v1/tasks/{uuid}").Inc()
 	LegacyPreProcessing.WithLabelValues("true", "false").Inc()
 	LegacyPostProcessing.WithLabelValues("false", "false").Inc()
