@@ -3,6 +3,7 @@ package watchfolder
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -348,6 +349,10 @@ func TestProcessWatchfolderLocksOnlyProcessedFiles(t *testing.T) {
 
 	_, err := os.Stat(missingFile + ".lock")
 	assert.True(t, os.IsNotExist(err), "file whose task could not be created must not be locked")
+	assert.Eventually(t, func() bool {
+		w, err := svc.repository.First(missing.UUID)
+		return err == nil && w != nil && w.Error != ""
+	}, 5*time.Second, 100*time.Millisecond, "the failed task creation is shown on the watchfolder")
 }
 
 func TestProcessWatchfolderPersistsAndClearsError(t *testing.T) {
@@ -408,4 +413,48 @@ func TestProcessWatchfolderUsesUpdatedInterval(t *testing.T) {
 	w, err = svc.repository.First(wf.UUID)
 	assert.NoError(t, err)
 	assert.Equal(t, 3600, w.Interval, "scan results must not overwrite the user update")
+}
+
+// a file that can not be locked must not get a task at every scan
+func TestProcessWatchfolderReadOnly(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder the user can not write to")
+	}
+	server, svc := prepare(t)
+
+	dir := t.TempDir()
+	file := filepath.Join(dir, "video.mp4")
+	require.NoError(t, os.WriteFile(file, []byte("x"), 0o644))
+	require.NoError(t, os.Chmod(dir, 0o555))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+	wf, err := svc.repository.Save(&model.Watchfolder{UUID: uuid.NewString(), Path: dir, Interval: 1, GrowthChecks: 0})
+	require.NoError(t, err)
+	svc.startWatchfolder(wf)
+	defer func() { _ = svc.repository.Delete(wf) }()
+
+	errorOf := func() string {
+		w, err := svc.repository.First(wf.UUID)
+		if err != nil || w == nil {
+			return ""
+		}
+		return w.Error
+	}
+	assert.Eventually(t, func() bool { return errorOf() != "" }, 5*time.Second, 100*time.Millisecond, "the lock error must be saved")
+	assert.Contains(t, errorOf(), "failed to lock "+file)
+
+	// wait for more scans: still no task
+	time.Sleep(2500 * time.Millisecond)
+	var tasks int64
+	require.NoError(t, server.DB().Model(&model.Task{}).Count(&tasks).Error)
+	assert.Zero(t, tasks, "no task for a file that can not be locked")
+
+	// once the folder is writable, the file is processed exactly once
+	require.NoError(t, os.Chmod(dir, 0o755))
+	assert.Eventually(t, func() bool { return errorOf() == "" }, 5*time.Second, 100*time.Millisecond, "the error is cleared")
+	time.Sleep(2500 * time.Millisecond)
+	require.NoError(t, server.DB().Model(&model.Task{}).Count(&tasks).Error)
+	assert.Equal(t, int64(1), tasks)
+	_, err = os.Stat(file + ".lock")
+	assert.NoError(t, err)
 }
