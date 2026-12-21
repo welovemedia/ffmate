@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/welovemedia/ffmate/v2/internal/debug"
@@ -34,6 +35,26 @@ const instructions = `FFmate queues and runs FFmpeg tasks and manages presets, w
 - Higher priority runs first (ties FIFO). labels (max 5, 1-32 chars, * glob) match worker labels from ` + "`listClients`" + `; omit them to run on any worker. If a task stays QUEUED, compare its labels with ` + "`listClients`" + ` and check FFmpeg availability.
 - preProcessing/postProcessing scriptPath runs on the FFmate host as the FFmate OS user: confirm paths with the user first. importSidecar applies to preProcessing only.
 - Cancel active tasks (PRE_PROCESSING, RUNNING, POST_PROCESSING) with ` + "`cancelTask`" + ` before ` + "`deleteTask` or `restartTask`" + `. Watchfolder filter.extensions are case-sensitive (leading dot optional); exclude wins over include. Task webhooks allow task.* events only; preset webhooks allow preset.* and task.*.`
+
+// cacheTTL is how long clients may cache the results of server/discover and tools/list
+const cacheTTL = 5 * time.Minute
+
+// implementation identifies the server. The icon is referenced, not embedded: the server info is part of every
+// response (protocol 2026-07-28).
+func implementation(version string) *mcp.Implementation {
+	return &mcp.Implementation{
+		Name:        "ffmate",
+		Title:       "FFmate",
+		Description: "FFmpeg job queue and media transcoding automation server",
+		Version:     version,
+		WebsiteURL:  "https://ffmate.io",
+		Icons: []mcp.Icon{{
+			Source:   "https://raw.githubusercontent.com/welovemedia/ffmate/main/mcpb/icon.png",
+			MIMEType: "image/png",
+			Sizes:    []string{"128x128"},
+		}},
+	}
+}
 
 // Options configure the mcp server
 type Options struct {
@@ -68,13 +89,22 @@ func New(opts Options) (*mcp.Server, error) {
 		return nil, err
 	}
 
-	serverOpts := &mcp.ServerOptions{Instructions: instructions}
+	// the tools are fixed at startup: no list changes are announced, and the (deprecated) logging capability of the
+	// sdk's defaults is not offered
+	capabilities := &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{ListChanged: false}}
 	if tasks != nil {
-		// tools are added by the sdk, the (deprecated) logging capability of its defaults is not used by this server
-		serverOpts.Capabilities = &mcp.ServerCapabilities{}
-		serverOpts.Capabilities.AddExtension(tasksExtension, nil)
+		capabilities.AddExtension(tasksExtension, nil)
 	}
-	server := mcp.NewServer(&mcp.Implementation{Name: "ffmate", Title: "ffmate", Version: opts.Version}, serverOpts)
+	serverOpts := &mcp.ServerOptions{
+		Instructions: instructions,
+		Capabilities: capabilities,
+		// tools and server info are the same for every client and change only with an update of ffmate
+		SetCacheable: func(_ context.Context, _ mcp.Request, c *mcp.Cacheable) {
+			c.TTLMs = int(cacheTTL.Milliseconds())
+			c.CacheScope = "public"
+		},
+	}
+	server := mcp.NewServer(implementation(opts.Version), serverOpts)
 
 	for i := range spec.Operations {
 		op := &spec.Operations[i]
