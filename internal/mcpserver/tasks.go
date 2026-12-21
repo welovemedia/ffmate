@@ -13,10 +13,12 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
@@ -26,8 +28,16 @@ import (
 const (
 	tasksExtension = "io.modelcontextprotocol/tasks"
 
-	// codeMissingCapability is the json-rpc error code for requests that require a capability the client did not declare
-	codeMissingCapability = -32021
+	// json-rpc error codes (implementation defined server errors) for credentials rejected by the ffmate instance
+	codeUnauthorized = -32001
+	codeForbidden    = -32003
+
+	// maxBatchResultSize is the size above which the result of a finished batch is summarized
+	maxBatchResultSize = 256 << 10
+	// maxSummaryErrorLength is the length error messages are cut to in a summarized batch result
+	maxSummaryErrorLength = 500
+	// cancelConcurrency is the number of tasks of a batch canceled at the same time
+	cancelConcurrency = 5
 
 	// taskPollInterval is suggested to clients polling tasks/get
 	taskPollInterval = 2 * time.Second
@@ -103,21 +113,35 @@ type taskParams struct {
 // ffmateTask holds the fields of an ffmate task (dto.Task) that are needed to describe an mcp task
 type ffmateTask struct {
 	UUID      string  `json:"uuid"`
+	Name      string  `json:"name"`
 	Status    string  `json:"status"`
 	Error     string  `json:"error"`
 	Progress  float64 `json:"progress"`
 	Remaining float64 `json:"remaining"`
 	CreatedAt int64   `json:"createdAt"`
 	UpdatedAt int64   `json:"updatedAt"`
+	Retries   int     `json:"retries"`
+	Retried   int     `json:"retried"`
+}
+
+// retrying reports whether a failed task will be retried by ffmate (DONE_ERROR is not final then)
+func (t *ffmateTask) retrying() bool {
+	return t.Status == ffmateDoneError && t.Retries > 0 && t.Retried < t.Retries
 }
 
 func (t *ffmateTask) done() bool {
+	if t.retrying() {
+		return false
+	}
 	return t.Status == ffmateDoneSuccessful || t.Status == ffmateDoneError || t.Status == ffmateDoneCanceled
 }
 
 // mcpStatus maps the ffmate status onto the mcp task status.
 // DONE_ERROR is "completed" as the tool result carries the error, "failed" is reserved for json-rpc errors.
 func (t *ffmateTask) mcpStatus() string {
+	if t.retrying() {
+		return taskWorking
+	}
 	switch t.Status {
 	case ffmateDoneSuccessful, ffmateDoneError:
 		return taskCompleted
@@ -129,6 +153,13 @@ func (t *ffmateTask) mcpStatus() string {
 }
 
 func (t *ffmateTask) statusMessage() string {
+	if t.retrying() {
+		msg := fmt.Sprintf("RETRYING (%d/%d)", t.Retried+1, t.Retries)
+		if t.Error != "" {
+			msg += ": " + t.Error
+		}
+		return msg
+	}
 	switch t.Status {
 	case ffmateRunning:
 		msg := fmt.Sprintf("RUNNING %.0f%%", t.Progress)
@@ -180,7 +211,7 @@ func newBatchSnapshot(uuid string, tasks []ffmateTask, body []byte) *snapshot {
 
 	var created, updated int64
 	var progress float64
-	var running, queued int
+	var running, queued, retrying int
 	done := map[string]int{}
 	for i := range tasks {
 		t := &tasks[i]
@@ -193,6 +224,10 @@ func newBatchSnapshot(uuid string, tasks []ffmateTask, body []byte) *snapshot {
 		case t.done():
 			done[t.Status]++
 			progress += 100
+		case t.retrying():
+			retrying++
+			progress += t.Progress
+			s.pending = append(s.pending, t.UUID)
 		case t.Status == ffmateQueued:
 			queued++
 			s.pending = append(s.pending, t.UUID)
@@ -212,6 +247,9 @@ func newBatchSnapshot(uuid string, tasks []ffmateTask, body []byte) *snapshot {
 	case finished < total:
 		s.task.Status = taskWorking
 		s.task.StatusMessage = fmt.Sprintf("%.0f%%: %d/%d tasks done, %d running, %d queued", progress/float64(total), finished, total, running, queued)
+		if retrying > 0 {
+			s.task.StatusMessage += fmt.Sprintf(", %d retrying", retrying)
+		}
 	case done[ffmateDoneCanceled] == total:
 		s.task.Status = taskCancelled
 		s.task.StatusMessage = fmt.Sprintf("%d/%d tasks DONE_CANCELED", total, total)
@@ -375,7 +413,7 @@ func snapshotOfResult(kind TaskKind, result *mcp.CallToolResult) (*snapshot, err
 }
 
 func (t *tasks) get(ctx context.Context, ss *mcp.ServerSession, p *taskParams) (*getTaskResult, error) {
-	if err := checkTaskRequest(ss, p); err != nil {
+	if err := checkTaskRequest(ctx, ss, p); err != nil {
 		return nil, err
 	}
 	s, err := t.load(ctx, p.TaskID)
@@ -387,7 +425,7 @@ func (t *tasks) get(ctx context.Context, ss *mcp.ServerSession, p *taskParams) (
 
 // update acknowledges input responses: ffmate tasks never ask for input, so there is nothing to apply
 func (t *tasks) update(ctx context.Context, ss *mcp.ServerSession, p *taskParams) (*ackResult, error) {
-	if err := checkTaskRequest(ss, p); err != nil {
+	if err := checkTaskRequest(ctx, ss, p); err != nil {
 		return nil, err
 	}
 	if _, err := t.load(ctx, p.TaskID); err != nil {
@@ -398,21 +436,46 @@ func (t *tasks) update(ctx context.Context, ss *mcp.ServerSession, p *taskParams
 
 // cancel cancels all unfinished ffmate tasks: ffmate would turn finished tasks into canceled ones
 func (t *tasks) cancel(ctx context.Context, ss *mcp.ServerSession, p *taskParams) (*ackResult, error) {
-	if err := checkTaskRequest(ss, p); err != nil {
+	if err := checkTaskRequest(ctx, ss, p); err != nil {
 		return nil, err
 	}
 	s, err := t.load(ctx, p.TaskID)
 	if err != nil {
 		return nil, err
 	}
+	// best effort: every pending task is canceled, a failure does not stop the others
+	header := incomingHeader(ctx)
+	var mu sync.Mutex
+	var errs []error
+	group := make(chan struct{}, cancelConcurrency)
+	var wg sync.WaitGroup
 	for _, uuid := range s.pending {
-		res, err := t.client.Do(ctx, t.cancelTask, map[string]any{"uuid": uuid}, incomingHeader(ctx))
-		if err != nil {
-			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
+		wg.Add(1)
+		group <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-group }()
+			res, err := t.client.Do(ctx, t.cancelTask, map[string]any{"uuid": uuid}, header)
+			if err == nil && !res.OK() {
+				// a task deleted in the meantime has nothing left to cancel
+				if res.StatusCode == http.StatusBadRequest || res.StatusCode == http.StatusNotFound {
+					return
+				}
+				err = responseError(res)
+			}
+			if err != nil {
+				mu.Lock()
+				errs = append(errs, err)
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if len(errs) > 0 {
+		if rpcErr, ok := errs[0].(*jsonrpc.Error); ok && len(errs) == 1 {
+			return nil, rpcErr
 		}
-		if !res.OK() {
-			return nil, responseError(res)
-		}
+		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: fmt.Sprintf("failed to cancel %d of %d tasks: %v", len(errs), len(s.pending), errors.Join(errs...))}
 	}
 	return &ackResult{ResultType: resultTypeComplete}, nil
 }
@@ -484,28 +547,68 @@ func (t *tasks) loadBatch(ctx context.Context, uuid string) (*snapshot, error) {
 	if err != nil {
 		return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
 	}
+	if len(body) > maxBatchResultSize {
+		if body, err = summarizeBatch(uuid, tasks); err != nil {
+			return nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: err.Error()}
+		}
+	}
 	return newBatchSnapshot(uuid, tasks, body), nil
+}
+
+// summarizeBatch is the result of a batch too large to return completely: the status counts and,
+// per task, its uuid, name, status and (shortened) error
+func summarizeBatch(uuid string, tasks []ffmateTask) ([]byte, error) {
+	type taskSummary struct {
+		UUID   string `json:"uuid"`
+		Name   string `json:"name,omitempty"`
+		Status string `json:"status"`
+		Error  string `json:"error,omitempty"`
+	}
+	counts := map[string]int{}
+	summaries := make([]taskSummary, len(tasks))
+	for i, t := range tasks {
+		counts[t.Status]++
+		msg := t.Error
+		if len(msg) > maxSummaryErrorLength {
+			msg = msg[:maxSummaryErrorLength] + "..."
+		}
+		summaries[i] = taskSummary{UUID: t.UUID, Name: t.Name, Status: t.Status, Error: msg}
+	}
+	return json.Marshal(map[string]any{
+		"uuid":   uuid,
+		"note":   "the batch is too large to return completely; use getTask with a task uuid for all details",
+		"total":  len(tasks),
+		"status": counts,
+		"tasks":  summaries,
+	})
 }
 
 // responseError maps an ffmate error response onto a json-rpc error: ffmate answers unknown tasks with 400
 func responseError(res *Response) error {
-	code := int64(jsonrpc.CodeInternalError)
-	if res.StatusCode == http.StatusBadRequest || res.StatusCode == http.StatusNotFound {
-		code = jsonrpc.CodeInvalidParams
+	switch res.StatusCode {
+	case http.StatusBadRequest, http.StatusNotFound:
+		return &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: res.Error()}
+	case http.StatusUnauthorized:
+		return &jsonrpc.Error{Code: codeUnauthorized, Message: "unauthorized: the ffmate instance rejected the credentials (401): " + res.Error()}
+	case http.StatusForbidden:
+		return &jsonrpc.Error{Code: codeForbidden, Message: "forbidden: the credentials are not allowed to do this on the ffmate instance (403): " + res.Error()}
 	}
-	return &jsonrpc.Error{Code: code, Message: res.Error()}
+	return &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: res.Error()}
 }
 
-func checkTaskRequest(ss *mcp.ServerSession, p *taskParams) error {
+func checkTaskRequest(ctx context.Context, ss *mcp.ServerSession, p *taskParams) error {
 	if !supportsTasks(clientCapabilities(ss, p.Meta)) {
-		return &jsonrpc.Error{
-			Code:    codeMissingCapability,
-			Message: "Missing required client capability",
-			Data:    json.RawMessage(`{"requiredCapabilities":{"extensions":{"` + tasksExtension + `":{}}}}`),
-		}
+		required := &mcp.ClientCapabilities{}
+		required.AddExtension(tasksExtension, nil)
+		data, _ := json.Marshal(mcp.MissingRequiredClientCapabilityData{RequiredCapabilities: required})
+		return &jsonrpc.Error{Code: mcp.CodeMissingRequiredClientCapabilities, Message: "Missing required client capability", Data: data}
 	}
 	if p.TaskID == "" {
 		return &jsonrpc.Error{Code: jsonrpc.CodeInvalidParams, Message: "missing taskId"}
+	}
+	// over http the Mcp-Name header must name the task of the request
+	if name := incomingHeader(ctx).Get("Mcp-Name"); name != "" && name != p.TaskID {
+		return &jsonrpc.Error{Code: mcp.CodeHeaderMismatch, Message: fmt.Sprintf("Mcp-Name header %q does not match taskId %q", name, p.TaskID)}
 	}
 	return nil
 }
