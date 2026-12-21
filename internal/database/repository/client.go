@@ -60,6 +60,13 @@ func (r *Client) Self(identifier string) (*model.Client, error) {
 	return &client, nil
 }
 
+// MarkStopped marks a client as cleanly stopped, unless another process (session) took over its identifier
+func (r *Client) MarkStopped(identifier string, session string, at int64) error {
+	return r.DB.Model(&model.Client{}).
+		Where("identifier = ? AND session = ?", identifier, session).
+		Update("stopped_at", at).Error
+}
+
 func (r *Client) First() (*model.Client, error) {
 	var client model.Client
 	result := r.DB.Preload("Labels").First(&client)

@@ -112,11 +112,13 @@ const (
 	clusterStateTimeout = 5 * time.Second
 	// clientOfflineAfter matches the threshold used to fail tasks of offline clients
 	clientOfflineAfter = 60 * time.Second
+	// clientStaleAfter is the time after which an instance that has not been seen is no longer reported as offline
+	clientStaleAfter = 7 * 24 * time.Hour
 )
 
 var (
 	clusterTasksDesc   = prometheus.NewDesc(namespace+"_cluster_tasks", "Number of tasks in the database by status (same value on every instance sharing the database)", []string{"status"}, nil)
-	clusterClientsDesc = prometheus.NewDesc(namespace+"_cluster_clients", "Number of known clients (instances) by state, offline = not seen for 60s", []string{"state"}, nil)
+	clusterClientsDesc = prometheus.NewDesc(namespace+"_cluster_clients", "Number of known clients (instances) by state: online, offline = not seen for 60s (crashed), stopped = stopped cleanly or not seen for 7 days", []string{"state"}, nil)
 	clusterOldestDesc  = prometheus.NewDesc(namespace+"_cluster_oldest_queued_task_age_seconds", "Time the longest waiting task has been queued since it was last (re-)queued (0 if none is queued)", nil, nil)
 	clusterErrorsDesc  = prometheus.NewDesc(namespace+"_cluster_state_errors_total", "Number of failed database queries for the cluster state metrics", nil, nil)
 )
@@ -127,6 +129,7 @@ type clusterSnapshot struct {
 	tasks          map[dto.TaskStatus]float64
 	clientsOnline  float64
 	clientsOffline float64
+	clientsStopped float64
 	oldestQueued   float64
 }
 
@@ -159,6 +162,7 @@ func (c *clusterStateCollector) Collect(ch chan<- prometheus.Metric) {
 		}
 		ch <- prometheus.MustNewConstMetric(clusterClientsDesc, prometheus.GaugeValue, snap.clientsOnline, "online")
 		ch <- prometheus.MustNewConstMetric(clusterClientsDesc, prometheus.GaugeValue, snap.clientsOffline, "offline")
+		ch <- prometheus.MustNewConstMetric(clusterClientsDesc, prometheus.GaugeValue, snap.clientsStopped, "stopped")
 		ch <- prometheus.MustNewConstMetric(clusterOldestDesc, prometheus.GaugeValue, snap.oldestQueued)
 	}
 	ch <- prometheus.MustNewConstMetric(clusterErrorsDesc, prometheus.CounterValue, float64(c.errors.Load()))
@@ -208,15 +212,21 @@ func queryClusterState(db *gorm.DB) (*clusterSnapshot, error) {
 	}
 
 	threshold := time.Now().Add(-clientOfflineAfter).UnixMilli()
-	var online, total int64
+	staleThreshold := time.Now().Add(-clientStaleAfter).UnixMilli()
+	var online, stopped, total int64
 	if err := tx.Model(&model.Client{}).Count(&total).Error; err != nil {
 		return nil, err
 	}
 	if err := tx.Model(&model.Client{}).Where("last_seen >= ?", threshold).Count(&online).Error; err != nil {
 		return nil, err
 	}
+	// a cleanly stopped instance, or one gone for long (renamed or removed), is not offline (crashed)
+	if err := tx.Model(&model.Client{}).Where("last_seen < ? AND (stopped_at > 0 OR last_seen < ?)", threshold, staleThreshold).Count(&stopped).Error; err != nil {
+		return nil, err
+	}
 	snap.clientsOnline = float64(online)
-	snap.clientsOffline = float64(total - online)
+	snap.clientsStopped = float64(stopped)
+	snap.clientsOffline = float64(total - online - stopped)
 
 	// updated_at is the last write while queued (creation, retry or restart), so a requeued task does not
 	// count its earlier processing as waiting time; created_at is the fallback (same as the queue wait histogram)

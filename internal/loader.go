@@ -143,6 +143,11 @@ func Init(options goyave.Options) {
 		go websocketSvc.InitCluster()
 	}
 
+	// mark this instance as cleanly stopped, so it is not reported as offline
+	server.RegisterShutdownHook(func(*goyave.Server) {
+		clientSvc.Stop()
+	})
+
 	// setup telemetry (if enabled)
 	if cfg.GetBool("ffmate.telemetry.send") {
 		// send telemetry data on shutdown

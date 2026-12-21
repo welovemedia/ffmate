@@ -2,6 +2,7 @@ package client
 
 import (
 	"runtime"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -18,6 +19,7 @@ type Repository interface {
 	Save(client *model.Client) (*model.Client, error)
 	First() (*model.Client, error)
 	Self(identifier string) (*model.Client, error)
+	MarkStopped(identifier string, session string, at int64) error
 }
 
 type Service struct {
@@ -27,6 +29,8 @@ type Service struct {
 
 	// client is the client info of this instance, set by UpdateClientInfo
 	client *model.Client
+	// stopped is set on a clean shutdown; no heartbeat is written after it
+	stopped atomic.Bool
 }
 
 func NewService(repository *repository.Client, version string, websocketService *websocket.Service) *Service {
@@ -124,6 +128,9 @@ func (s *Service) UpdateClientInfo(startLoop bool) {
 
 // save the client to the database
 func (s *Service) saveClient(c *model.Client) {
+	if s.stopped.Load() {
+		return
+	}
 	var err error
 	_, err = s.save(c)
 	if err != nil {
@@ -137,6 +144,15 @@ func (s *Service) saveClient(c *model.Client) {
 func (s *Service) Refresh() {
 	if s.client != nil {
 		s.saveClient(s.client)
+	}
+}
+
+// Stop marks this instance as cleanly stopped, so it is not reported as offline (crashed) afterwards.
+// It is called on shutdown; no heartbeat is written after it.
+func (s *Service) Stop() {
+	s.stopped.Store(true)
+	if err := s.repository.MarkStopped(cfg.GetString("ffmate.identifier"), cfg.GetString("ffmate.session"), time.Now().UnixMilli()); err != nil {
+		debug.Client.Error("failed to mark client as stopped: %v", err)
 	}
 }
 
