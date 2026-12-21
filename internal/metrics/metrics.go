@@ -144,6 +144,9 @@ var (
 	FFmpegMediaSeconds = counter("ffmpeg_media_seconds_total", "Seconds of media processed by ffmpeg")
 	FFmpegWallSeconds  = counter("ffmpeg_wall_seconds_total", "Wall clock seconds spent running ffmpeg")
 
+	InputBytes  = counter("input_bytes_total", "Size of the input files of successful tasks (local files only)")
+	OutputBytes = counter("output_bytes_total", "Size of the output files of successful tasks (local files only)")
+
 	FFmpegExitCodes  = counterVec("ffmpeg_exit_codes_total", "Exit codes of ffmpeg commands (-1 = could not be started or killed, canceled = canceled task)", "code")
 	FFmpegCPUSeconds = counter("ffmpeg_cpu_seconds_total", "CPU time (user + system) used by ffmpeg processes")
 	FFmpegMaxRSS     = histogram("ffmpeg_max_rss_bytes", "Peak resident memory of an ffmpeg process (not available on windows)", memoryBuckets)
@@ -266,7 +269,7 @@ var exposed = []prometheus.Collector{
 	TasksFinished, TasksFailed, TasksRetried,
 	TasksRunning, TasksMaxConcurrent, FFmpegAvailable,
 	TaskDuration, TaskQueueWait, FFmpegSpeed, FFmpegMediaSeconds, FFmpegWallSeconds,
-	FFmpegExitCodes, FFmpegCPUSeconds, FFmpegMaxRSS,
+	FFmpegExitCodes, FFmpegCPUSeconds, FFmpegMaxRSS, InputBytes, OutputBytes,
 	ProcessingRuns, ProcessingDuration, ProcessingExitCodes,
 	WebhooksFired, WebhookAttempts, WebhookDeliveries, WebhookAttemptTime,
 	WatchfolderScans, WatchfolderScanDuration, WatchfolderFilesQueued, WatchfolderFilesPending,

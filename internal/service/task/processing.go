@@ -130,7 +130,26 @@ func (s *Service) finalizeTask(task *model.Task) {
 	}
 	metrics.TasksFinished.WithLabelValues(metrics.ResultSuccess, metrics.Source(string(task.Source))).Inc()
 	observeTaskDuration(task, metrics.ResultSuccess)
+	if size, ok := localFileSize(task.InputFile); ok {
+		metrics.InputBytes.Add(float64(size))
+	}
+	if size, ok := localFileSize(task.OutputFile); ok {
+		metrics.OutputBytes.Add(float64(size))
+	}
 	debug.Task.Info("task successful (uuid: %s)", task.UUID)
+}
+
+// localFileSize returns the size of a resolved task file if it is a regular local file.
+// URLs, devices, pipes and patterns (e.g. out_%03d.png) are skipped.
+func localFileSize(file *dto.RawResolved) (int64, bool) {
+	if file == nil || file.Resolved == "" {
+		return 0, false
+	}
+	info, err := os.Stat(file.Resolved)
+	if err != nil || !info.Mode().IsRegular() {
+		return 0, false
+	}
+	return info.Size(), true
 }
 
 func (s *Service) prePostProcessTask(task *model.Task, processor *dto.PrePostProcessing, processorType string) error {
