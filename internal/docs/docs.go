@@ -788,6 +788,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/dto.Task"
                         }
+                    },
+                    "412": {
+                        "description": "task is being processed, cancel it first",
+                        "schema": {
+                            "$ref": "#/definitions/exception.HTTPError"
+                        }
                     }
                 },
                 "x-mcp-task": "task"

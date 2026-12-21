@@ -237,17 +237,33 @@ func (s *Service) Restart(uuid string) (*model.Task, error) {
 		return nil, errors.New("task for given uuid not found")
 	}
 
-	w.Status = dto.Queued
-	w.Progress = 0
-	w.StartedAt = 0
-	w.FinishedAt = 0
-	w.Retried = 0
-	w.Error = ""
+	// a task that is being processed must be canceled first, otherwise it would run twice
+	if isActive(w.Status) {
+		return nil, ErrTaskActiveRestart
+	}
+
+	// the status check is part of the UPDATE statement, so a task picked up in the meantime is not reset
+	t, err := s.repository.UpdateFields(uuid, map[string]any{
+		"status":            dto.Queued,
+		"progress":          0,
+		"started_at":        0,
+		"finished_at":       0,
+		"retried":           0,
+		"error":             "",
+		"client_identifier": cfg.GetString("ffmate.identifier"),
+	}, activeStatuses...)
+	if err != nil {
+		return nil, err
+	}
+	if t == nil {
+		return nil, ErrTaskActiveRestart
+	}
 
 	metrics.TasksRestarted.Inc()
 	debug.Log.Info("restarted task (uuid: %s)", uuid)
 
-	return s.Update(w)
+	s.notifyUpdated(t)
+	return t, nil
 }
 
 func (s *Service) List(page int, perPage int, status dto.TaskStatus) (*[]model.Task, int64, error) {
@@ -430,6 +446,12 @@ func (s *Service) AddBatch(newBatch *dto.NewBatch) (*dto.Batch, error) {
 // ErrTaskActive is returned when deleting a task that is currently being processed
 var ErrTaskActive = errors.New("task is currently being processed, cancel it before deleting")
 
+// ErrTaskActiveRestart is returned when restarting a task that is currently being processed
+var ErrTaskActiveRestart = errors.New("task is currently being processed, cancel it before restarting")
+
+// activeStatuses are the statuses of tasks that are currently being processed
+var activeStatuses = []dto.TaskStatus{dto.PreProcessing, dto.Running, dto.PostProcessing}
+
 // isActive reports whether a task with the given status is currently being processed
 func isActive(status dto.TaskStatus) bool {
 	return status == dto.PreProcessing || status == dto.Running || status == dto.PostProcessing
@@ -559,7 +581,12 @@ func (s *Service) processNewTask(task *model.Task) {
 	debug.Task.Info("processing task (uuid: %s)", task.UUID)
 
 	ctx, cancel := context.WithCancelCause(context.Background())
-	taskQueue.Store(task.UUID, taskContext{ctx, cancel})
+	if _, running := taskQueue.LoadOrStore(task.UUID, taskContext{ctx, cancel}); running {
+		// never run the same task twice at once on this instance
+		cancel(nil)
+		debug.Task.Warn("task is already being processed, skipping (uuid: %s)", task.UUID)
+		return
+	}
 	metrics.TasksRunning.Inc()
 	defer func() {
 		taskQueue.Delete(task.UUID)

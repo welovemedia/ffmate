@@ -221,6 +221,7 @@ func (c *Controller) cancel(response *goyave.Response, request *goyave.Request) 
 // @Param uuid path string true "the tasks uuid"
 // @Produce json
 // @Success 200 {object} dto.Task
+// @Failure 412 {object} exception.HTTPError "task is being processed, cancel it first"
 // @ID restartTask
 // @x-mcp-task "task"
 // @Router /tasks/{uuid}/restart [patch]
@@ -228,6 +229,10 @@ func (c *Controller) restart(response *goyave.Response, request *goyave.Request)
 	uuid := request.RouteParams["uuid"]
 
 	task, err := c.taskService.Restart(uuid)
+	if errors.Is(err, taskSvc.ErrTaskActiveRestart) {
+		response.JSON(http.StatusPreconditionFailed, exception.HTTPPreconditionFailed(err, "https://docs.ffmate.io/docs/tasks#restarting-a-task"))
+		return
+	}
 	if err != nil {
 		response.JSON(400, exception.HTTPBadRequest(err, "https://docs.ffmate.io/docs/tasks#restarting-a-task"))
 		return
