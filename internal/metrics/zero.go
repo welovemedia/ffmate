@@ -1,6 +1,6 @@
 package metrics
 
-// Known label values of the labelled metrics. Series are created with 0 at startup (initZero), so
+// Known label values of the labeled metrics. Series are created with 0 at startup (initZero), so
 // dashboards show 0 instead of "No data" and Prometheus' increase() / rate() count the first increment
 // of a series. Labels with open sets (exit codes, webhook events, routes, names) are left out.
 var (
