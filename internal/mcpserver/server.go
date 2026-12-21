@@ -11,9 +11,29 @@ import (
 	"github.com/welovemedia/ffmate/v2/internal/docs"
 )
 
-const instructions = `This server exposes the REST API of an ffmate instance (%s) as tools.
-ffmate is %s: it queues and runs ffmpeg tasks and manages presets, watchfolders, webhooks and settings.
-Tasks run asynchronously: create them with createTask or createBatch, then use getTask or getBatch to follow their progress.`
+// instructions guide models in using the tools. They are static: the url of the ffmate instance is internal
+// and not exposed to mcp clients.
+const instructions = `FFmate queues and runs FFmpeg tasks and manages presets, watchfolders, webhooks, clients, settings, and API keys.
+
+## Workflow
+1. Call ` + "`listClients`" + ` (OS, arch, FFmpeg path, labels, concurrency) and ` + "`getVersion`" + ` to inspect workers or diagnose stalled jobs.
+2. Check ` + "`listPresets`" + ` before writing raw commands; pass its UUID in ` + "`preset`" + `.
+3. Submit work with ` + "`createTask`" + ` or ` + "`createBatch`" + `. Tasks run asynchronously: with MCP Tasks (io.modelcontextprotocol/tasks), ` + "`createTask`, `createBatch` and `restartTask`" + ` return task handles (tasks/get, tasks/cancel); otherwise poll ` + "`getTask` or `getBatch`" + `.
+
+## FFmpeg Commands
+- Pass FFmpeg arguments only in ` + "`command`" + `, never prefixed with ` + "`ffmpeg`" + `. FFmate runs its binary directly (no shell) and appends -progress pipe:2 and -stats_period 1 (unless -stats_period is set).
+- Use ${INPUT_FILE} and ${OUTPUT_FILE} (quoted automatically). Add -y to overwrite outputs.
+- Chain multi-step jobs (e.g. two-pass) with && (a leading ${FFMPEG} is optional; a failure stops the chain).
+- Provide ` + "`command` or `preset`" + ` (if ` + "`preset`" + ` is set, its command wins).
+
+## Host Paths & Wildcards
+- All paths (inputFile, outputFile, watchfolder path, scriptPath, sidecarPath) are on the FFmate host, not the client. Missing parent directories of outputFile are created.
+- Wildcards (${NAME}, e.g. ${INPUT_FILE_BASENAME}): INPUT_FILE, OUTPUT_FILE (plus _BASE, _BASENAME, _EXTENSION incl. the dot, _DIR); DATE_YEAR, DATE_SHORTYEAR, DATE_MONTH, DATE_DAY, DATE_WEEK; TIME_HOUR, TIME_MINUTE, TIME_SECOND; TIMESTAMP_SECONDS, TIMESTAMP_MILLISECONDS, TIMESTAMP_MICROSECONDS, TIMESTAMP_NANOSECONDS; UUID, SOURCE, FFMPEG, OS_NAME, OS_ARCH, METADATA_<gjson_path>.
+
+## Scheduling, Labels & Safety
+- Higher priority runs first (ties FIFO). labels (max 5, 1-32 chars, * glob) match worker labels from ` + "`listClients`" + `; omit them to run on any worker. If a task stays QUEUED, compare its labels with ` + "`listClients`" + ` and check FFmpeg availability.
+- preProcessing/postProcessing scriptPath runs on the FFmate host as the FFmate OS user: confirm paths with the user first. importSidecar applies to preProcessing only.
+- Cancel active tasks (PRE_PROCESSING, RUNNING, POST_PROCESSING) with ` + "`cancelTask`" + ` before ` + "`deleteTask` or `restartTask`" + `. Watchfolder filter.extensions are case-sensitive (leading dot optional); exclude wins over include. Task webhooks allow task.* events only; preset webhooks allow preset.* and task.*.`
 
 // Options configure the mcp server
 type Options struct {
@@ -48,7 +68,7 @@ func New(opts Options) (*mcp.Server, error) {
 		return nil, err
 	}
 
-	serverOpts := &mcp.ServerOptions{Instructions: fmt.Sprintf(instructions, opts.Server, spec.Description)}
+	serverOpts := &mcp.ServerOptions{Instructions: instructions}
 	if tasks != nil {
 		// tools are added by the sdk, the (deprecated) logging capability of its defaults is not used by this server
 		serverOpts.Capabilities = &mcp.ServerCapabilities{}
