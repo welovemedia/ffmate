@@ -58,6 +58,7 @@ func init() {
 
 	mcpHTTPCmd.Flags().String("host", "127.0.0.1", "the host to bind to")
 	mcpHTTPCmd.Flags().Uint("port", 3001, "the port to listen to")
+	mcpHTTPCmd.Flags().StringSlice("allow-origin", nil, "browser origin allowed to send cross-origin requests, eg. https://app.example.com (repeatable)")
 }
 
 func newMCPServer(cmd *cobra.Command, basicAuth string) (*mcp.Server, error) {
@@ -98,13 +99,14 @@ func mcpHTTP(cmd *cobra.Command, _ []string) error {
 	host, _ := cmd.Flags().GetString("host")
 	port, _ := cmd.Flags().GetUint("port")
 
+	allowedOrigins, _ := cmd.Flags().GetStringSlice("allow-origin")
+	handler, err := mcpserver.NewHTTPHandler(server, mcpserver.HTTPOptions{AllowedOrigins: allowedOrigins})
+	if err != nil {
+		return err
+	}
+
 	mux := http.NewServeMux()
-	// the mcp server keeps no state (credentials are taken from every request, tasks live in ffmate), so the transport
-	// can be stateless as well: no sessions to keep in memory, and required by the sdk for protocol 2026-07-28
-	mux.Handle(mcpHTTPPath, mcp.NewStreamableHTTPHandler(
-		func(*http.Request) *mcp.Server { return server },
-		&mcp.StreamableHTTPOptions{Stateless: true},
-	))
+	mux.Handle(mcpHTTPPath, handler)
 
 	httpServer := &http.Server{
 		Addr:              net.JoinHostPort(host, strconv.FormatUint(uint64(port), 10)),
