@@ -68,7 +68,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/exception.HTTPError"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "basicAuth"
             },
             "post": {
                 "description": "Add a new api key. The secret key is only returned once in this response.",
@@ -107,7 +108,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/exception.HTTPError"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "basicAuth",
+                "x-mcp-destructive": false
             }
         },
         "/apikeys/{uuid}": {
@@ -143,7 +146,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/exception.HTTPError"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "basicAuth"
             },
             "delete": {
                 "description": "Delete (revoke) an api key by its uuid",
@@ -174,7 +178,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/exception.HTTPError"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "basicAuth"
             }
         },
         "/apikeys/{uuid}/rotate": {
@@ -210,7 +215,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/exception.HTTPError"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "basicAuth"
             }
         },
         "/batches": {
@@ -246,6 +252,8 @@ const docTemplate = `{
                         }
                     }
                 },
+                "x-mcp-access": "write",
+                "x-mcp-open-world": true,
                 "x-mcp-task": "batch"
             }
         },
@@ -293,7 +301,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Batch"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "read"
             }
         },
         "/clients": {
@@ -336,7 +345,8 @@ const docTemplate = `{
                             }
                         }
                     }
-                }
+                },
+                "x-mcp-access": "read"
             }
         },
         "/debug": {
@@ -351,7 +361,8 @@ const docTemplate = `{
                     "204": {
                         "description": "No Content"
                     }
-                }
+                },
+                "x-mcp-access": "write"
             }
         },
         "/debug/{namespace}": {
@@ -375,7 +386,10 @@ const docTemplate = `{
                     "204": {
                         "description": "No Content"
                     }
-                }
+                },
+                "x-mcp-access": "write",
+                "x-mcp-destructive": false,
+                "x-mcp-idempotent": true
             }
         },
         "/presets": {
@@ -418,7 +432,8 @@ const docTemplate = `{
                             }
                         }
                     }
-                }
+                },
+                "x-mcp-access": "read"
             },
             "post": {
                 "description": "Add a new preset",
@@ -451,7 +466,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Preset"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "write",
+                "x-mcp-open-world": true
             }
         },
         "/presets/{uuid}": {
@@ -481,7 +498,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Preset"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "read"
             },
             "put": {
                 "description": "Update a preset",
@@ -521,7 +539,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Preset"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "write",
+                "x-mcp-open-world": true
             },
             "delete": {
                 "description": "Delete a preset by its uuid",
@@ -546,7 +566,8 @@ const docTemplate = `{
                     "204": {
                         "description": "No Content"
                     }
-                }
+                },
+                "x-mcp-access": "write"
             }
         },
         "/settings": {
@@ -567,7 +588,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Settings"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "read"
             },
             "post": {
                 "description": "Save all existing settings",
@@ -600,7 +622,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Settings"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "write",
+                "x-mcp-idempotent": true
             }
         },
         "/tasks": {
@@ -660,7 +684,8 @@ const docTemplate = `{
                             }
                         }
                     }
-                }
+                },
+                "x-mcp-access": "read"
             },
             "post": {
                 "description": "Add a new task to the queue",
@@ -694,6 +719,8 @@ const docTemplate = `{
                         }
                     }
                 },
+                "x-mcp-access": "write",
+                "x-mcp-open-world": true,
                 "x-mcp-task": "task"
             }
         },
@@ -724,7 +751,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Task"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "read"
             },
             "delete": {
                 "description": "Delete a task by its uuid",
@@ -755,7 +783,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/exception.HTTPError"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "write"
             }
         },
         "/tasks/{uuid}/cancel": {
@@ -785,7 +814,10 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Task"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "write",
+                "x-mcp-destructive": false,
+                "x-mcp-idempotent": true
             }
         },
         "/tasks/{uuid}/restart": {
@@ -822,6 +854,8 @@ const docTemplate = `{
                         }
                     }
                 },
+                "x-mcp-access": "write",
+                "x-mcp-open-world": true,
                 "x-mcp-task": "task"
             }
         },
@@ -886,7 +920,8 @@ const docTemplate = `{
                             }
                         }
                     }
-                }
+                },
+                "x-mcp-access": "read"
             },
             "post": {
                 "description": "Add a new watchfolder",
@@ -919,7 +954,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Watchfolder"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "write"
             }
         },
         "/watchfolders/{uuid}": {
@@ -949,7 +985,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Watchfolder"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "read"
             },
             "put": {
                 "description": "Update a watchfolder",
@@ -989,7 +1026,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Watchfolder"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "write"
             },
             "delete": {
                 "description": "Delete a watchfolder by its uuid",
@@ -1014,7 +1052,8 @@ const docTemplate = `{
                     "204": {
                         "description": "No Content"
                     }
-                }
+                },
+                "x-mcp-access": "write"
             }
         },
         "/webhooks": {
@@ -1057,7 +1096,8 @@ const docTemplate = `{
                             }
                         }
                     }
-                }
+                },
+                "x-mcp-access": "read"
             },
             "post": {
                 "description": "Add a new webhook for an event",
@@ -1090,7 +1130,10 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Webhook"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "write",
+                "x-mcp-destructive": false,
+                "x-mcp-open-world": true
             }
         },
         "/webhooks/executions": {
@@ -1133,7 +1176,8 @@ const docTemplate = `{
                             }
                         }
                     }
-                }
+                },
+                "x-mcp-access": "read"
             }
         },
         "/webhooks/{uuid}": {
@@ -1163,7 +1207,8 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Webhook"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "read"
             },
             "put": {
                 "description": "Update a webhook for an event",
@@ -1203,7 +1248,9 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.Webhook"
                         }
                     }
-                }
+                },
+                "x-mcp-access": "write",
+                "x-mcp-open-world": true
             },
             "delete": {
                 "description": "Delete a webhook by its uuid",
@@ -1228,7 +1275,8 @@ const docTemplate = `{
                     "204": {
                         "description": "No Content"
                     }
-                }
+                },
+                "x-mcp-access": "write"
             }
         }
     },

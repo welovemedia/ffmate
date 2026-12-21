@@ -38,6 +38,7 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Produce json
 // @Success 200 {object} dto.Settings
 // @ID getSettings
+// @x-mcp-access "read"
 // @Router /settings [get]
 func (c *Controller) load(response *goyave.Response, _ *goyave.Request) {
 	settings, err := c.settingsService.Load()
@@ -57,6 +58,8 @@ func (c *Controller) load(response *goyave.Response, _ *goyave.Request) {
 // @Produce json
 // @Success 200 {object} dto.Settings
 // @ID saveSettings
+// @x-mcp-access "write"
+// @x-mcp-idempotent true
 // @Router /settings [post]
 func (c *Controller) save(response *goyave.Response, request *goyave.Request) {
 	newSettings := typeutil.MustConvert[*dto.Settings](request.Data)

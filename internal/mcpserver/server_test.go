@@ -89,6 +89,16 @@ func TestListTools(t *testing.T) {
 	assert.True(t, tools["listTasks"].Annotations.ReadOnlyHint)
 	assert.True(t, *tools["deleteTask"].Annotations.DestructiveHint)
 	assert.False(t, tools["createTask"].Annotations.ReadOnlyHint)
+	for name, tool := range tools {
+		// omitted destructive and open world hints default to true: all hints are explicit
+		require.NotNil(t, tool.Annotations.DestructiveHint, name)
+		require.NotNil(t, tool.Annotations.OpenWorldHint, name)
+	}
+	assert.False(t, *tools["cancelTask"].Annotations.DestructiveHint)
+	assert.True(t, tools["cancelTask"].Annotations.IdempotentHint)
+	assert.True(t, *tools["createTask"].Annotations.OpenWorldHint)
+	assert.False(t, *tools["getTask"].Annotations.OpenWorldHint)
+	assert.Nil(t, tools["createTask"].InputSchema.(map[string]any)["properties"].(map[string]any)["body"], "the body is flattened")
 	assert.Equal(t, "Add a new task", tools["createTask"].Title)
 }
 
@@ -96,7 +106,7 @@ func TestCallToolBuildsRequest(t *testing.T) {
 	srv, last := newFFmate(t, http.StatusOK, `{"uuid":"a b"}`)
 	session := connect(t, Options{Server: srv.URL + "/", BasicAuth: "user:pass"})
 
-	res := call(t, session, "updatePreset", map[string]any{"uuid": "a b/c", "body": map[string]any{"name": "x", "priority": 2}})
+	res := call(t, session, "updatePreset", map[string]any{"uuid": "a b/c", "name": "x", "priority": 2})
 	assert.False(t, res.IsError, text(res))
 	assert.Equal(t, `{"uuid":"a b"}`, text(res))
 

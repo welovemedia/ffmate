@@ -59,6 +59,7 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Success 204
 // @Failure 412 {object} exception.HTTPError "task is being processed, cancel it first"
 // @ID deleteTask
+// @x-mcp-access "write"
 // @Router /tasks/{uuid} [delete]
 func (c *Controller) delete(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -85,6 +86,7 @@ func (c *Controller) delete(response *goyave.Response, request *goyave.Request) 
 // @Success 200 {object} []dto.Task
 // @Param status query string false "filter tasks by status" default(ALL) Enums(ALL, QUEUED, RUNNING, PRE_PROCESSING, POST_PROCESSING, DONE_SUCCESSFUL, DONE_ERROR, DONE_CANCELED)
 // @ID listTasks
+// @x-mcp-access "read"
 // @Router /tasks [get]
 func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 	paginationWithFilter := typeutil.MustConvert[*dto.PaginationWithFilter](request.Query)
@@ -115,6 +117,7 @@ func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 // @Param page query int false "Zero-based page index" minimum(0) default(0)
 // @Param perPage query int false "Maximum number of results per page" minimum(1) maximum(100) default(100)
 // @ID getBatch
+// @x-mcp-access "read"
 // @Router /batches/{uuid} [get]
 func (c *Controller) getBatch(response *goyave.Response, request *goyave.Request) {
 	query := typeutil.MustConvert[*dto.Pagination](request.Query)
@@ -140,6 +143,8 @@ func (c *Controller) getBatch(response *goyave.Response, request *goyave.Request
 // @Success 200 {object} dto.Task
 // @ID createTask
 // @x-mcp-task "task"
+// @x-mcp-access "write"
+// @x-mcp-open-world true
 // @Router /tasks [post]
 func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 	newTask := typeutil.MustConvert[*dto.NewTask](request.Data)
@@ -162,6 +167,8 @@ func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 // @Success 200 {object} dto.Batch
 // @ID createBatch
 // @x-mcp-task "batch"
+// @x-mcp-access "write"
+// @x-mcp-open-world true
 // @Router /batches [post]
 func (c *Controller) addBatch(response *goyave.Response, request *goyave.Request) {
 	newBatch := typeutil.MustConvert[*dto.NewBatch](request.Data)
@@ -182,6 +189,7 @@ func (c *Controller) addBatch(response *goyave.Response, request *goyave.Request
 // @Produce json
 // @Success 200 {object} dto.Task
 // @ID getTask
+// @x-mcp-access "read"
 // @Router /tasks/{uuid} [get]
 func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -202,6 +210,9 @@ func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 // @Produce json
 // @Success 200 {object} dto.Task
 // @ID cancelTask
+// @x-mcp-access "write"
+// @x-mcp-destructive false
+// @x-mcp-idempotent true
 // @Router /tasks/{uuid}/cancel [patch]
 func (c *Controller) cancel(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -224,6 +235,8 @@ func (c *Controller) cancel(response *goyave.Response, request *goyave.Request) 
 // @Failure 412 {object} exception.HTTPError "task is being processed, cancel it first"
 // @ID restartTask
 // @x-mcp-task "task"
+// @x-mcp-access "write"
+// @x-mcp-open-world true
 // @Router /tasks/{uuid}/restart [patch]
 func (c *Controller) restart(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]

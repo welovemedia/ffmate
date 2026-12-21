@@ -27,6 +27,9 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Success 204
 // @Param namespace path string true "the debugo namespace(s) to enable (eg. '*')"
 // @ID setDebugNamespace
+// @x-mcp-access "write"
+// @x-mcp-destructive false
+// @x-mcp-idempotent true
 // @Router /debug/{namespace} [patch]
 func (c *Controller) set(response *goyave.Response, request *goyave.Request) {
 	ns := request.RouteParams["namespace"]
@@ -41,6 +44,7 @@ func (c *Controller) set(response *goyave.Response, request *goyave.Request) {
 // @Tags debug
 // @Success 204
 // @ID disableDebug
+// @x-mcp-access "write"
 // @Router /debug [delete]
 func (c *Controller) delete(response *goyave.Response, _ *goyave.Request) {
 	debug.Log.Info("disabled debug namespace")
