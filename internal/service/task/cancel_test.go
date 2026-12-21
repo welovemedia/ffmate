@@ -33,8 +33,8 @@ func TestCancelRunningTaskNotifiesOnce(t *testing.T) {
 	task, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: dto.Running, Batch: uuid.NewString()})
 	assert.NoError(t, err)
 
-	canceled := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultCanceled))
-	failed := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultError))
+	canceled := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultCanceled, metrics.SourceAPI))
+	failed := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultError, metrics.SourceAPI))
 	failedFFmpeg := metricDelta(metrics.TasksFailed.WithLabelValues(metrics.StageFFmpeg))
 
 	// API cancel
@@ -75,7 +75,7 @@ func TestFailTaskStillNotifiesWhenNotCanceled(t *testing.T) {
 
 	task, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: dto.Running})
 	assert.NoError(t, err)
-	failed := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultError))
+	failed := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultError, metrics.SourceAPI))
 	failedFFmpeg := metricDelta(metrics.TasksFailed.WithLabelValues(metrics.StageFFmpeg))
 	svc.failTask(task, metrics.StageFFmpeg, errors.New("boom"))
 	assert.InDelta(t, 1, failed(), 0)
@@ -176,7 +176,7 @@ func TestCancelDoesNotOverwriteFinishedTask(t *testing.T) {
 		task, err := taskRepo.Add(&model.Task{UUID: uuid.NewString(), Status: status})
 		assert.NoError(t, err)
 
-		canceled := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultCanceled))
+		canceled := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultCanceled, metrics.SourceAPI))
 		canceledTotal := metricDelta(metrics.TasksCanceled)
 
 		got, err := svc.Cancel(task.UUID)
@@ -203,8 +203,8 @@ func TestFinalizeAfterCancelCountsCanceledOnly(t *testing.T) {
 	taskQueue.Store(task.UUID, taskContext{ctx, cancel})
 	defer taskQueue.Delete(task.UUID)
 
-	success := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultSuccess))
-	canceled := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultCanceled))
+	success := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultSuccess, metrics.SourceAPI))
+	canceled := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultCanceled, metrics.SourceAPI))
 
 	_, err = svc.Cancel(task.UUID)
 	assert.NoError(t, err)
@@ -253,7 +253,7 @@ func TestCleanupObservesInterruptedDuration(t *testing.T) {
 func TestFailedAttemptsOfRetriedTaskAreNotCountedAsFinished(t *testing.T) {
 	svc, taskRepo, _, _ := newServiceWithWebhooks(t)
 
-	finished := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultError))
+	finished := metricDelta(metrics.TasksFinished.WithLabelValues(metrics.ResultError, metrics.SourceAPI))
 	failed := metricDelta(metrics.TasksFailed.WithLabelValues(metrics.StageFFmpeg))
 	before := histogramCount(t, metrics.TaskDuration, metrics.ResultError)
 

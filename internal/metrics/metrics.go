@@ -58,7 +58,7 @@ var (
 	BatchesCreated  = counter("batches_created_total", "Number of created batches")
 	BatchesFinished = counter("batches_finished_total", "Number of finished batches (all tasks of the batch reached a final state)")
 
-	TasksCreated   = counter("tasks_created_total", "Number of created tasks")
+	TasksCreated   = counterVec("tasks_created_total", "Number of created tasks by source (api or watchfolder)", "source")
 	TasksDeleted   = counter("tasks_deleted_total", "Number of deleted tasks")
 	TasksUpdated   = counter("tasks_updated_total", "Number of task updates triggered by cleanup and retries")
 	TasksCanceled  = counter("tasks_canceled_total", "Number of canceled tasks")
@@ -98,8 +98,22 @@ const (
 	StageInterrupted = "interrupted"
 )
 
+// Task sources (label "source")
+const (
+	SourceAPI         = "api"
+	SourceWatchfolder = "watchfolder"
+)
+
+// Source returns the bounded "source" label value of a task source; unknown or empty sources count as api
+func Source(source string) string {
+	if source == SourceWatchfolder {
+		return SourceWatchfolder
+	}
+	return SourceAPI
+}
+
 var (
-	TasksFinished = counterVec("tasks_finished_total", "Number of tasks that reached a final state, counted by the instance that set it", "result")
+	TasksFinished = counterVec("tasks_finished_total", "Number of tasks that reached a final state by result and source (api or watchfolder), counted by the instance that set it", "result", "source")
 	TasksFailed   = counterVec("tasks_failed_total", "Number of failed tasks by the stage they failed in", "stage")
 	TasksRetried  = counter("tasks_retried_total", "Number of automatic task retries")
 )
