@@ -265,6 +265,51 @@ func TestTaskCreateBatch(t *testing.T) {
 	assert.Equal(t, body2.UUID, body.UUID, "GET /api/v1/batches/{uuid}")
 }
 
+func TestTaskCreateBatchWithDifferentPresets(t *testing.T) {
+	server := testsuite.InitServer(t)
+
+	createNamedPreset := func(name, command, outputFile string) string {
+		body, _ := json.Marshal(&dto.NewPreset{Name: name, Command: command, OutputFile: outputFile})
+		request := testsuite.NewRequest(http.MethodPost, "/api/v1/presets", bytes.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		response := server.TestRequest(request)
+		defer response.Body.Close() // nolint:errcheck
+		preset, _ := testsuite.ParseJSONBody[dto.Preset](response.Body)
+		assert.Equal(t, http.StatusOK, response.StatusCode, "POST /api/v1/presets")
+		return preset.UUID
+	}
+	a := createNamedPreset("A", "-y -vf scale=320:240", "a.mp4")
+	b := createNamedPreset("B", "-y -vf scale=160:120", "b.mp4")
+
+	batch := dto.NewBatch{
+		Tasks: []*dto.NewTask{
+			{Preset: a, InputFile: "t1.mp4"},
+			{Preset: b, InputFile: "t2.mp4"},
+			{Preset: a, InputFile: "t3.mp4"},
+			{Preset: b, InputFile: "t4.mp4"},
+		},
+	}
+	body, _ := json.Marshal(batch)
+	request := testsuite.NewRequest(http.MethodPost, "/api/v1/batches", bytes.NewReader(body))
+	request.Header.Set("Content-Type", "application/json")
+	response := server.TestRequest(request)
+	defer response.Body.Close() // nolint:errcheck
+	created, _ := testsuite.ParseJSONBody[dto.Batch](response.Body)
+	assert.Equal(t, http.StatusOK, response.StatusCode, "POST /api/v1/batches")
+	assert.Len(t, created.Tasks, 4, "POST /api/v1/batches")
+
+	expected := []struct{ command, outputFile string }{
+		{"-y -vf scale=320:240", "a.mp4"},
+		{"-y -vf scale=160:120", "b.mp4"},
+		{"-y -vf scale=320:240", "a.mp4"},
+		{"-y -vf scale=160:120", "b.mp4"},
+	}
+	for i, task := range created.Tasks {
+		assert.Equal(t, expected[i].command, task.Command.Raw, "task %d command", i)
+		assert.Equal(t, expected[i].outputFile, task.OutputFile.Raw, "task %d outputFile", i)
+	}
+}
+
 func TestTaskNextFromQueue(t *testing.T) {
 	// tasks by label
 	server := testsuite.InitServer(t)

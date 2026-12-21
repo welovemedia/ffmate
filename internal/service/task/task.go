@@ -275,21 +275,18 @@ func (s *Service) Add(newTask *dto.NewTask, source dto.TaskSource, batch string)
 	return s.add(newTask, source, batch, nil)
 }
 
+// add creates a task. presets caches presets by uuid for the duration of a
+// single batch creation; it may be nil.
 func (s *Service) add(newTask *dto.NewTask, source dto.TaskSource, batch string, presets map[string]*model.Preset) (*model.Task, error) { // nolint:gocyclo
 	if newTask.Preset != "" {
-		var preset *model.Preset
-		var err error
-
-		if presets != nil {
-			preset = presets[newTask.Preset]
-		}
+		preset := presets[newTask.Preset]
 		if preset == nil {
+			var err error
 			preset, err = s.presetService.Get(newTask.Preset)
 			if err != nil {
 				return nil, err
 			}
-
-			if preset != nil && presets != nil {
+			if presets != nil {
 				presets[newTask.Preset] = preset
 			}
 		}
@@ -403,8 +400,8 @@ func (s *Service) add(newTask *dto.NewTask, source dto.TaskSource, batch string,
 
 func (s *Service) AddBatch(newBatch *dto.NewBatch) (*dto.Batch, error) {
 	batchUUID := uuid.NewString()
-	presets := make(map[string]*model.Preset)
 	tasks := []model.Task{}
+	presets := map[string]*model.Preset{}
 	for _, task := range newBatch.Tasks {
 		t, err := s.add(task, "api", batchUUID, presets)
 		if err != nil {
