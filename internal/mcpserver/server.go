@@ -94,7 +94,9 @@ func newTool(op *Operation) *mcp.Tool {
 		Title:       op.Summary,
 		Description: description,
 		InputSchema: op.InputSchema,
-		Annotations: annotations,
+		// results carry the response of ffmate as structured content
+		OutputSchema: op.OutputSchema,
+		Annotations:  annotations,
 	}
 }
 
