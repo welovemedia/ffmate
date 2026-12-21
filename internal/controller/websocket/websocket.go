@@ -38,6 +38,7 @@ func (c *Controller) CheckOrigin(_ *goyave.Request) bool {
 func (c *Controller) Serve(w *websocket.Conn, request *goyave.Request) error {
 	uuid := uuid.NewString()
 	c.websocketService.Add(uuid, w)
+	defer c.websocketService.Remove(uuid)
 	debug.Websocket.Debug("new connection from '%s' (uuid: %s)", request.RemoteAddress(), uuid)
 
 	for {

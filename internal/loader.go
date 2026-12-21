@@ -133,9 +133,9 @@ func Init(options goyave.Options) {
 	})
 
 	// setup debug logger to broadcast to websocket clients
+	ansi := regexp.MustCompile(`\x1b\[[0-9;]*m`)
 	debug.RegisterBroadcastLogger(func(p []byte) {
-		re := regexp.MustCompile(`\x1b\[[0-9;]*m`)
-		websocketSvc.Broadcast(websocket.Log, re.ReplaceAllString(string(p), ""))
+		websocketSvc.Broadcast(websocket.Log, ansi.ReplaceAllString(string(p), ""))
 	})
 
 	// init cluster if enabled

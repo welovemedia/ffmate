@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/andybalholm/brotli"
+	ws "github.com/gorilla/websocket"
 	"github.com/lib/pq"
 	"github.com/welovemedia/ffmate/v2/internal/cfg"
 	"github.com/welovemedia/ffmate/v2/internal/debug"
@@ -46,8 +47,60 @@ const (
 	Log WebsocketSubject = "log:created"
 )
 
+const (
+	// clientQueueSize is the number of messages buffered per client before it is considered stalled
+	clientQueueSize = 256
+	// writeTimeout is the maximum time a single write to a client may take
+	writeTimeout = 10 * time.Second
+)
+
+// client is a single websocket connection with its own send queue, so that a
+// slow or stalled client never blocks the broadcast to other clients.
+type client struct {
+	conn      *websocket.Conn
+	send      chan []byte
+	closeOnce sync.Once
+	done      chan struct{}
+}
+
+func newClient(conn *websocket.Conn) *client {
+	c := &client{
+		conn: conn,
+		send: make(chan []byte, clientQueueSize),
+		done: make(chan struct{}),
+	}
+	go c.writeLoop()
+	return c
+}
+
+func (c *client) writeLoop() {
+	for {
+		select {
+		case <-c.done:
+			return
+		case msg := <-c.send:
+			_ = c.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+			if err := c.conn.WriteMessage(ws.TextMessage, msg); err != nil {
+				// a failed or timed out write leaves the connection unusable; closing it
+				// ends the read loop in the controller, which removes the client
+				c.close()
+				return
+			}
+			metrics.WebsocketMessages.Inc()
+		}
+	}
+}
+
+// close stops the writer and closes the underlying network connection.
+func (c *client) close() {
+	c.closeOnce.Do(func() {
+		close(c.done)
+		_ = c.conn.NetConn().Close()
+	})
+}
+
 var (
-	connections = make(map[string]*websocket.Conn)
+	connections = make(map[string]*client)
 	mu          = sync.Mutex{}
 )
 
@@ -69,21 +122,24 @@ func NewService(db *gorm.DB) *Service {
 func (s *Service) Add(uuid string, c *websocket.Conn) {
 	mu.Lock()
 	defer mu.Unlock()
-	if _, exists := connections[uuid]; !exists {
+	if old, exists := connections[uuid]; exists {
+		old.close()
+	} else {
 		metrics.WebsocketConnections.Inc()
 	}
-	connections[uuid] = c
+	connections[uuid] = newClient(c)
 	metrics.WebsocketConnects.Inc()
 }
 
 func (s *Service) Remove(uuid string) {
 	mu.Lock()
 	defer mu.Unlock()
-	if _, exists := connections[uuid]; exists {
+	if c, exists := connections[uuid]; exists {
 		delete(connections, uuid)
+		c.close()
 		metrics.WebsocketConnections.Dec()
+		metrics.WebsocketDisconnects.Inc()
 	}
-	metrics.WebsocketDisconnects.Inc()
 }
 
 /**
@@ -97,12 +153,15 @@ type broadcastMessage struct {
 
 var broadcastQueue = make(chan broadcastMessage, 1000)
 
+// Broadcast queues a message for all websocket clients (and the cluster).
+// It never blocks and must not log through debugo: every log line is itself
+// broadcast, so logging here would re-enter Broadcast while the logger holds
+// its (non re-entrant) mutex.
 func (s *Service) Broadcast(subject WebsocketSubject, msg any) {
 	select {
 	case broadcastQueue <- broadcastMessage{msg, subject}:
 	default:
 		metrics.WebsocketDropped.WithLabelValues("local").Inc()
-		debug.Websocket.Debug("dropped local broadcast due to blocked channel (full)")
 	}
 
 	if subject != Log && isCluster {
@@ -110,7 +169,6 @@ func (s *Service) Broadcast(subject WebsocketSubject, msg any) {
 		case notifyQueue <- &ClusterUpdate{Subject: subject, Payload: msg, Client: session}:
 		default:
 			metrics.WebsocketDropped.WithLabelValues("cluster").Inc()
-			debug.Websocket.Debug("dropped cluster broadcast due to blocked channel (full)")
 		}
 	}
 }
@@ -122,11 +180,20 @@ func (s *Service) processBroadcastQueue() {
 }
 
 func (s *Service) broadcastLocal(subject WebsocketSubject, msg any) {
+	data, err := json.Marshal(map[string]any{"subject": subject, "payload": msg})
+	if err != nil {
+		return
+	}
+
 	mu.Lock()
 	defer mu.Unlock()
 	for _, c := range connections {
-		_ = c.WriteJSON(map[string]any{"subject": subject, "payload": msg})
-		metrics.WebsocketMessages.Inc()
+		select {
+		case c.send <- data:
+		default:
+			// the client does not keep up; drop it instead of blocking everyone else
+			c.close()
+		}
 	}
 }
 
@@ -207,7 +274,6 @@ func (s *Service) listenCluster() {
 				case broadcastQueue <- broadcastMessage{payload.Payload, payload.Subject}:
 				default:
 					metrics.WebsocketDropped.WithLabelValues("local").Inc()
-					debug.Websocket.Warn("dropped local broadcast due to blocked channel (full)")
 				}
 			}
 
