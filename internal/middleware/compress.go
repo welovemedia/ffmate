@@ -29,8 +29,10 @@ func (m *CompressMiddleware) Handle(next goyave.Handler) goyave.Handler {
 
 		comress := &compress.Middleware{
 			Encoders: []compress.Encoder{
-				&compress.Brotli{Quality: 11},
-				&compress.Gzip{Level: gzip.BestCompression},
+				// responses are compressed on every request: the maximum levels (brotli 11, gzip 9) are meant for
+				// static files compressed once and cost a multiple of the time for a few percent in size
+				&compress.Brotli{Quality: 5},
+				&compress.Gzip{Level: gzip.DefaultCompression},
 				&compress.LZW{},
 			},
 		}

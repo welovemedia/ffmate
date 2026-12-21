@@ -118,7 +118,7 @@ func TestInstanceLabels(t *testing.T) {
 	assert.Equal(t, 2, count, "one series per distinct label")
 }
 
-func TestLabelledSeriesStartAtZero(t *testing.T) {
+func TestLabeledSeriesStartAtZero(t *testing.T) {
 	families, err := Registry.Gather()
 	assert.NoError(t, err)
 	series := map[string]map[string]bool{}
