@@ -88,7 +88,10 @@ func TestHTTPCancelsDownstreamRequestOnDisconnect(t *testing.T) {
 		<-started
 		cancel()
 	}()
-	_, err := postToolsCall(ctx, srv.URL, nil)
+	res, err := postToolsCall(ctx, srv.URL, nil)
+	if err == nil {
+		_ = res.Body.Close()
+	}
 	assert.Error(t, err)
 	assert.Eventually(t, canceled.Load, 5*time.Second, 10*time.Millisecond, "the request to ffmate is canceled with the mcp request")
 }

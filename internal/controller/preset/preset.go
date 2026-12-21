@@ -48,6 +48,7 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Produce json
 // @Success 204
 // @ID deletePreset
+// @x-mcp-access "write"
 // @Router /presets/{uuid} [delete]
 func (c *Controller) delete(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -69,6 +70,7 @@ func (c *Controller) delete(response *goyave.Response, request *goyave.Request) 
 // @Param page query int false "Zero-based page index" minimum(0) default(0)
 // @Param perPage query int false "Maximum number of results per page" minimum(1) maximum(100) default(100)
 // @ID listPresets
+// @x-mcp-access "read"
 // @Router /presets [get]
 func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 	query := typeutil.MustConvert[*dto.Pagination](request.Query)
@@ -98,6 +100,8 @@ func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 // @Produce json
 // @Success 200 {object} dto.Preset
 // @ID createPreset
+// @x-mcp-access "write"
+// @x-mcp-open-world true
 // @Router /presets [post]
 func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 	newPreset := typeutil.MustConvert[*dto.NewPreset](request.Data)
@@ -118,6 +122,7 @@ func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 // @Success 200 {object} dto.Preset
 // @Param uuid path string true "the presets uuid"
 // @ID getPreset
+// @x-mcp-access "read"
 // @Router /presets/{uuid} [get]
 func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -140,6 +145,8 @@ func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 // @Success 200 {object} dto.Preset
 // @Param uuid path string true "the presets uuid"
 // @ID updatePreset
+// @x-mcp-access "write"
+// @x-mcp-open-world true
 // @Router /presets/{uuid} [put]
 func (c *Controller) update(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]

@@ -137,7 +137,20 @@ func (c *Client) newRequest(ctx context.Context, op *Operation, args map[string]
 	}
 
 	var body io.Reader
-	if op.HasBody {
+	if op.BodyFlattened {
+		// the fields of the body are arguments of the tool
+		fields := map[string]any{}
+		for _, name := range op.BodyFields {
+			if v, ok := args[name]; ok {
+				fields[name] = v
+			}
+		}
+		b, err := json.Marshal(fields)
+		if err != nil {
+			return nil, fmt.Errorf("invalid arguments: %w", err)
+		}
+		body = bytes.NewReader(b)
+	} else if op.HasBody {
 		if v, ok := args[bodyArgument]; ok {
 			b, err := json.Marshal(v)
 			if err != nil {

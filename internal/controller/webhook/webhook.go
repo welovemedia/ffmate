@@ -50,6 +50,7 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Produce json
 // @Success 204
 // @ID deleteWebhook
+// @x-mcp-access "write"
 // @Router /webhooks/{uuid} [delete]
 func (c *Controller) delete(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -71,6 +72,7 @@ func (c *Controller) delete(response *goyave.Response, request *goyave.Request) 
 // @Param page query int false "Zero-based page index" minimum(0) default(0)
 // @Param perPage query int false "Maximum number of results per page" minimum(1) maximum(100) default(100)
 // @ID listWebhooks
+// @x-mcp-access "read"
 // @Router /webhooks [get]
 func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 	query := typeutil.MustConvert[*dto.Pagination](request.Query)
@@ -100,6 +102,7 @@ func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 // @Param page query int false "Zero-based page index" minimum(0) default(0)
 // @Param perPage query int false "Maximum number of results per page" minimum(1) maximum(100) default(100)
 // @ID listWebhookExecutions
+// @x-mcp-access "read"
 // @Router /webhooks/executions [get]
 func (c *Controller) listExecutions(response *goyave.Response, request *goyave.Request) {
 	query := typeutil.MustConvert[*dto.Pagination](request.Query)
@@ -128,6 +131,9 @@ func (c *Controller) listExecutions(response *goyave.Response, request *goyave.R
 // @Produce json
 // @Success 200 {object} dto.Webhook
 // @ID createWebhook
+// @x-mcp-access "write"
+// @x-mcp-destructive false
+// @x-mcp-open-world true
 // @Router /webhooks [post]
 func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 	newWebhook := typeutil.MustConvert[*dto.NewWebhook](request.Data)
@@ -148,6 +154,7 @@ func (c *Controller) add(response *goyave.Response, request *goyave.Request) {
 // @Produce json
 // @Success 200 {object} dto.Webhook
 // @ID getWebhook
+// @x-mcp-access "read"
 // @Router /webhooks/{uuid} [get]
 func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]
@@ -170,6 +177,8 @@ func (c *Controller) get(response *goyave.Response, request *goyave.Request) {
 // @Success 200 {object} dto.Webhook
 // @Param uuid path string true "the webhooks uuid"
 // @ID updateWebhook
+// @x-mcp-access "write"
+// @x-mcp-open-world true
 // @Router /webhooks/{uuid} [put]
 func (c *Controller) update(response *goyave.Response, request *goyave.Request) {
 	uuid := request.RouteParams["uuid"]

@@ -79,18 +79,14 @@ func newTool(op *Operation) *mcp.Tool {
 		description = op.Summary
 	}
 
-	closedWorld := false
-	annotations := &mcp.ToolAnnotations{Title: op.Summary, OpenWorldHint: &closedWorld}
-	switch op.Method {
-	case http.MethodGet:
-		annotations.ReadOnlyHint = true
-		annotations.IdempotentHint = true
-	case http.MethodDelete:
-		destructive := true
-		annotations.DestructiveHint = &destructive
-		annotations.IdempotentHint = true
-	case http.MethodPut:
-		annotations.IdempotentHint = true
+	// all hints are explicit: an omitted destructiveHint or openWorldHint defaults to true
+	destructive, openWorld := op.Hints.Destructive, op.Hints.OpenWorld
+	annotations := &mcp.ToolAnnotations{
+		Title:           op.Summary,
+		ReadOnlyHint:    op.Hints.ReadOnly,
+		DestructiveHint: &destructive,
+		IdempotentHint:  op.Hints.Idempotent,
+		OpenWorldHint:   &openWorld,
 	}
 
 	return &mcp.Tool{

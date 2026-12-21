@@ -41,6 +41,7 @@ func (c *Controller) RegisterRoutes(router *goyave.Router) {
 // @Produce json
 // @Success 200 {object} []dto.Client
 // @ID listClients
+// @x-mcp-access "read"
 // @Router /clients [get]
 func (c *Controller) list(response *goyave.Response, request *goyave.Request) {
 	query := typeutil.MustConvert[*dto.Pagination](request.Query)

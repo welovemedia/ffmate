@@ -283,7 +283,7 @@ func taskRequest(id string, withTasks bool, metaOn bool) map[string]any {
 	return params
 }
 
-var newTaskArgs = map[string]any{"body": map[string]any{"command": "-i ${INPUT_FILE} ${OUTPUT_FILE}"}}
+var newTaskArgs = map[string]any{"name": "test", "command": "-i ${INPUT_FILE} ${OUTPUT_FILE}"}
 
 // runTaskLifecycle checks the whole task flow, metaOn sends the client capabilities with every request (2026-07-28)
 func runTaskLifecycle(t *testing.T, c rpc, f *fakeFFmate, metaOn bool) {
@@ -351,7 +351,7 @@ func runTaskLifecycle(t *testing.T, c rpc, f *fakeFFmate, metaOn bool) {
 	assert.Equal(t, -32602, errorCode(t, c.call(t, "tasks/cancel", taskRequest("unknown", true, metaOn))))
 
 	// a task rejected by ffmate is returned immediately as tool error
-	r = resultOf(t, c.call(t, "tools/call", callTool("createTask", map[string]any{"body": map[string]any{}}, true, metaOn)))
+	r = resultOf(t, c.call(t, "tools/call", callTool("createTask", map[string]any{}, true, metaOn)))
 	assert.Equal(t, true, r["isError"])
 	assert.Contains(t, toolText(t, r), "command is required")
 
@@ -368,7 +368,7 @@ func newBatchArgs(n int) map[string]any {
 	for i := range tasks {
 		tasks[i] = map[string]any{"command": "-i ${INPUT_FILE} ${OUTPUT_FILE}"}
 	}
-	return map[string]any{"body": map[string]any{"tasks": tasks}}
+	return map[string]any{"tasks": tasks}
 }
 
 func batchTaskIDs(t *testing.T, f *fakeFFmate, id string) []string {
