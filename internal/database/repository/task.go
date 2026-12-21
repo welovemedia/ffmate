@@ -169,7 +169,8 @@ var activeStatuses = []dto.TaskStatus{dto.PreProcessing, dto.Running, dto.PostPr
 
 // FailRunningTasksForStartingClient fails all active tasks of the given client (crashed and restarted client)
 func (r *Task) FailRunningTasksForStartingClient(identifier string) ([]model.Task, error) {
-	return r.failActiveTasks("client_identifier = ?", identifier)
+	// the client's last_seen has already been refreshed by this (re)starting instance, only the task's last update counts
+	return r.failActiveTasks(false, "client_identifier = ?", identifier)
 }
 
 // ClientOfflineAfter is the duration after which a client that has not been seen is considered offline
@@ -178,43 +179,75 @@ const ClientOfflineAfter = 60 * time.Second
 // FailRunningTasksForOfflineClients fails all active tasks of clients that have not been seen for >= ClientOfflineAfter
 func (r *Task) FailRunningTasksForOfflineClients() ([]model.Task, error) {
 	threshold := time.Now().Add(-ClientOfflineAfter).UnixMilli()
-	return r.failActiveTasks("client_identifier IN (SELECT identifier FROM client WHERE last_seen < ?)", threshold)
+	return r.failActiveTasks(true, "client_identifier IN (SELECT identifier FROM client WHERE last_seen < ?)", threshold)
 }
 
 // failActiveTasks sets all active tasks matching the given client condition to DONE_ERROR and returns them (with labels).
 // The rows are locked (FOR UPDATE SKIP LOCKED, ignored by sqlite) and the status is re-checked on update,
 // so concurrent cluster instances never fail (and notify about) the same task twice.
+// finished_at is set to the last sign of life of the task (its last update, or the client's last heartbeat
+// if useClientLastSeen is set), not to the cleanup time, so the downtime of a crashed instance is not counted.
 // UPDATE ... RETURNING is avoided here, as the sqlite driver fails with
 // "bad parameter or other API misuse: not an error (21)" on it
-func (r *Task) failActiveTasks(clientCondition string, args ...any) ([]model.Task, error) {
+func (r *Task) failActiveTasks(useClientLastSeen bool, clientCondition string, args ...any) ([]model.Task, error) {
 	var tasks []model.Task
 	err := r.DB.Transaction(func(tx *gorm.DB) error {
-		var ids []uint
+		var active []model.Task
 		if err := tx.Model(&model.Task{}).
 			Clauses(clause.Locking{Strength: "UPDATE", Options: "SKIP LOCKED"}).
+			Select("id", "client_identifier", "started_at", "updated_at").
 			Where("status IN ?", activeStatuses).
 			Where(clientCondition, args...).
-			Pluck("id", &ids).Error; err != nil {
+			Find(&active).Error; err != nil {
 			return err
 		}
-		if len(ids) == 0 {
+		if len(active) == 0 {
 			return nil
 		}
 
-		if err := tx.Model(&model.Task{}).Where("id IN ? AND status IN ?", ids, activeStatuses).Updates(map[string]any{
-			"status":      dto.DoneError,
-			"error":       "client disconnected during execution",
-			"finished_at": time.Now().UnixMilli(),
-			"remaining":   -1,
-			"progress":    100,
-		}).Error; err != nil {
-			return err
+		lastSeen := map[string]int64{}
+		if useClientLastSeen {
+			var clients []model.Client
+			if err := tx.Model(&model.Client{}).Select("identifier", "last_seen").Find(&clients).Error; err != nil {
+				return err
+			}
+			for _, c := range clients {
+				lastSeen[c.Identifier] = c.LastSeen
+			}
+		}
+
+		now := time.Now().UnixMilli()
+		ids := make([]uint, len(active))
+		for i, t := range active {
+			ids[i] = t.ID
+			if err := tx.Model(&model.Task{}).Where("id = ? AND status IN ?", t.ID, activeStatuses).Updates(map[string]any{
+				"status":      dto.DoneError,
+				"error":       "client disconnected during execution",
+				"finished_at": lastSignOfLife(t, lastSeen[t.ClientIdentifier], now),
+				"remaining":   -1,
+				"progress":    100,
+			}).Error; err != nil {
+				return err
+			}
 		}
 
 		return tx.Preload("Labels").Where("id IN ?", ids).Find(&tasks).Error
 	})
 
 	return tasks, err
+}
+
+// lastSignOfLife returns the latest of the task's last update and the client's last heartbeat,
+// bounded by the task's start and now
+func lastSignOfLife(t model.Task, clientLastSeen int64, now int64) int64 {
+	last := max(t.UpdatedAt, clientLastSeen)
+	if last > now || last == 0 {
+		last = now
+	}
+	if t.StartedAt > 0 && last < t.StartedAt {
+		last = t.StartedAt
+	}
+	return last
 }
 
 func (r *Task) CountUnfinishedByBatch(uuid string) (int64, error) {
