@@ -28,6 +28,8 @@ var (
 	speedBuckets    = []float64{0.1, 0.25, 0.5, 1, 1.5, 2, 4, 8, 16, 32, 64, 128}
 	webhookBuckets  = []float64{0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10}
 	scanBuckets     = []float64{0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1, 5, 15, 60}
+	// 32 MiB .. 32 GiB
+	memoryBuckets = prometheus.ExponentialBuckets(32<<20, 2, 11)
 )
 
 func counter(name, help string) prometheus.Counter {
@@ -141,7 +143,14 @@ var (
 	FFmpegSpeed        = histogram("ffmpeg_speed_ratio", "Average encode speed of a finished ffmpeg command (media time / wall time, 1 = realtime)", speedBuckets)
 	FFmpegMediaSeconds = counter("ffmpeg_media_seconds_total", "Seconds of media processed by ffmpeg")
 	FFmpegWallSeconds  = counter("ffmpeg_wall_seconds_total", "Wall clock seconds spent running ffmpeg")
+
+	FFmpegExitCodes  = counterVec("ffmpeg_exit_codes_total", "Exit codes of ffmpeg commands (-1 = could not be started or killed, canceled = canceled task)", "code")
+	FFmpegCPUSeconds = counter("ffmpeg_cpu_seconds_total", "CPU time (user + system) used by ffmpeg processes")
+	FFmpegMaxRSS     = histogram("ffmpeg_max_rss_bytes", "Peak resident memory of an ffmpeg process (not available on windows)", memoryBuckets)
 )
+
+// ExitCodeCanceled is the "code" label of a command stopped because its task has been canceled
+const ExitCodeCanceled = "canceled"
 
 /**
  * Pre- and post-processing
@@ -257,6 +266,7 @@ var exposed = []prometheus.Collector{
 	TasksFinished, TasksFailed, TasksRetried,
 	TasksRunning, TasksMaxConcurrent, FFmpegAvailable,
 	TaskDuration, TaskQueueWait, FFmpegSpeed, FFmpegMediaSeconds, FFmpegWallSeconds,
+	FFmpegExitCodes, FFmpegCPUSeconds, FFmpegMaxRSS,
 	ProcessingRuns, ProcessingDuration, ProcessingExitCodes,
 	WebhooksFired, WebhookAttempts, WebhookDeliveries, WebhookAttemptTime,
 	WatchfolderScans, WatchfolderScanDuration, WatchfolderFilesQueued, WatchfolderFilesPending,
