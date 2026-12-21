@@ -15,7 +15,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// maxResponseSize caps the response body of the ffmate instance that is passed on to the mcp client
+// maxResponseSize caps the response body of the ffmate instance, larger responses are rejected (not cut off)
 const maxResponseSize = 10 << 20
 
 // forwardedHeaders are copied from the incoming mcp (http) request to the request against the ffmate instance
@@ -85,9 +85,12 @@ func (c *Client) Do(ctx context.Context, op *Operation, args map[string]any, inc
 	}
 	defer res.Body.Close() // nolint:errcheck
 
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseSize))
+	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseSize+1))
 	if err != nil {
 		return nil, fmt.Errorf("failed to read ffmate response: %w", err)
+	}
+	if len(body) > maxResponseSize {
+		return nil, fmt.Errorf("the response of ffmate is larger than %d MiB; request less, eg. with a smaller perPage", maxResponseSize>>20)
 	}
 	return &Response{StatusCode: res.StatusCode, Header: res.Header, Body: body}, nil
 }
@@ -100,14 +103,9 @@ func (c *Client) Call(ctx context.Context, op *Operation, args map[string]any, i
 		return toolError(err.Error())
 	}
 	if !res.OK() {
-		return toolError(res.Error())
+		return toolError(tailError(res.Error()))
 	}
-
-	text := strings.TrimSpace(string(res.Body))
-	if text == "" {
-		text = fmt.Sprintf("success (status %d)", res.StatusCode)
-	}
-	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}
+	return newResult(op, args, res)
 }
 
 func (c *Client) newRequest(ctx context.Context, op *Operation, args map[string]any) (*http.Request, error) {

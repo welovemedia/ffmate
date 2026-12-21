@@ -11,6 +11,7 @@ package mcpserver
 // tasks/get, tasks/update and tasks/cancel are answered by asking the ffmate instance.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -278,10 +279,30 @@ func (s *snapshot) result() *mcp.CallToolResult {
 	if s.task.Status != taskCompleted {
 		return nil
 	}
-	return &mcp.CallToolResult{
-		Content: []mcp.Content{&mcp.TextContent{Text: strings.TrimSpace(string(s.body))}},
-		IsError: s.isError,
+	if s.isError {
+		// errors carry no structured content
+		return &mcp.CallToolResult{
+			Content: []mcp.Content{&mcp.TextContent{Text: string(s.errorBody())}},
+			IsError: true,
+		}
 	}
+	v, ok := parseJSON(s.body)
+	if !ok {
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: strings.TrimSpace(string(s.body))}}}
+	}
+	v = trimErrors(v)
+	text, _ := json.Marshal(v)
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(text)}}, StructuredContent: v}
+}
+
+// errorBody is the body with the errors of tasks shortened to their end
+func (s *snapshot) errorBody() []byte {
+	if v, ok := parseJSON(s.body); ok {
+		if b, err := json.Marshal(trimErrors(v)); err == nil {
+			return b
+		}
+	}
+	return bytes.TrimSpace(s.body)
 }
 
 func formatMillis(ms int64) string {
@@ -378,8 +399,9 @@ func (t *tasks) middleware(next mcp.MethodHandler) mcp.MethodHandler {
 
 // snapshotOfResult reads the ffmate task or batch from the result of a tool call
 func snapshotOfResult(kind TaskKind, result *mcp.CallToolResult) (*snapshot, error) {
-	if len(result.Content) != 1 {
-		return nil, fmt.Errorf("expected a single content, got %d", len(result.Content))
+	// the first content is the response of ffmate, others are notes
+	if len(result.Content) == 0 {
+		return nil, fmt.Errorf("expected a content")
 	}
 	text, ok := result.Content[0].(*mcp.TextContent)
 	if !ok {
