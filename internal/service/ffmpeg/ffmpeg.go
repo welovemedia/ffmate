@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"os"
 	"os/exec"
 	"regexp"
 	"runtime"
@@ -85,6 +86,7 @@ func (s *Service) Execute(request *ExecutionRequest) error {
 		}
 
 		if err := cmd.Start(); err != nil {
+			metrics.FFmpegExitCodes.WithLabelValues("-1").Inc()
 			return fmt.Errorf("FFMPEG - failed to start ffmpeg: %v", err)
 		}
 		startedAt := time.Now()
@@ -123,6 +125,7 @@ func (s *Service) Execute(request *ExecutionRequest) error {
 		}
 
 		err = cmd.Wait()
+		observeProcess(request.Ctx, cmd.ProcessState)
 		stderr := stderrBuf.String()
 		if err != nil {
 			return errors.New(stderr)
@@ -130,6 +133,22 @@ func (s *Service) Execute(request *ExecutionRequest) error {
 		observeSpeed(mediaTime, time.Since(startedAt).Seconds())
 	}
 	return nil
+}
+
+// observeProcess records the exit code and resource usage of a finished ffmpeg process
+func observeProcess(ctx context.Context, state *os.ProcessState) {
+	if state == nil {
+		return
+	}
+	code := strconv.Itoa(state.ExitCode())
+	if ctx.Err() != nil {
+		code = metrics.ExitCodeCanceled
+	}
+	metrics.FFmpegExitCodes.WithLabelValues(code).Inc()
+	metrics.FFmpegCPUSeconds.Add((state.UserTime() + state.SystemTime()).Seconds())
+	if rss, ok := maxRSSBytes(state); ok {
+		metrics.FFmpegMaxRSS.Observe(float64(rss))
+	}
 }
 
 // maxLineLength is the longest stderr line kept; the rest of a longer line is skipped
