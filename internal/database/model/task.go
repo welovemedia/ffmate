@@ -14,14 +14,14 @@ type Task struct {
 	Metadata         *dto.MetadataMap       `gorm:"serializer:json" json:"metadata"`
 	Command          *dto.RawResolved       `gorm:"type:jsonb" json:"command"`
 	InputFile        *dto.RawResolved       `gorm:"type:jsonb" json:"inputFile"`
-	DeletedAt        gorm.DeletedAt         `gorm:"index" json:"-"`
+	DeletedAt        gorm.DeletedAt         `gorm:"index:idx_tasks_deleted_created,priority:1" json:"-"`
 	Name             string                 `json:"name"`
 	Source           dto.TaskSource         `json:"source"`
 	Status           dto.TaskStatus         `gorm:"index" json:"status"`
 	Error            string                 `json:"error"`
 	ClientIdentifier string                 `gorm:"index" json:"clientIdentifier"`
-	UUID             string                 `json:"uuid"`
-	Batch            string                 `json:"batch"`
+	UUID             string                 `gorm:"index" json:"uuid"`
+	Batch            string                 `gorm:"index" json:"batch"`
 	Labels           []Label                `gorm:"many2many:task_labels;" json:"labels"`
 	Priority         uint                   `json:"priority"`
 	Retries          int                    `json:"retries"`
@@ -30,7 +30,7 @@ type Task struct {
 	UpdatedAt        int64                  `gorm:"autoUpdateTime:milli" json:"updatedAt"`
 	ID               uint                   `gorm:"primarykey" json:"-"`
 	Progress         float64                `json:"progress"`
-	CreatedAt        int64                  `gorm:"autoCreateTime:milli" json:"createdAt"`
+	CreatedAt        int64                  `gorm:"autoCreateTime:milli;index:idx_tasks_deleted_created,priority:2" json:"createdAt"`
 	StartedAt        int64                  `json:"startedAt"`
 	FinishedAt       int64                  `json:"finishedAt"`
 }

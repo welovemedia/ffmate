@@ -11,7 +11,7 @@ type Webhook struct {
 	CreatedAt time.Time        `json:"createdAt"`
 	UpdatedAt time.Time        `json:"updatedAt"`
 	DeletedAt gorm.DeletedAt   `gorm:"index" json:"-"`
-	UUID      string           `json:"uuid"`
+	UUID      string           `gorm:"index" json:"uuid"`
 	Event     dto.WebhookEvent `json:"event"`
 	URL       string           `json:"url"`
 	ID        uint             `gorm:"primarykey" json:"-"`

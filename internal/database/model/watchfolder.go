@@ -10,7 +10,7 @@ type Watchfolder struct {
 	DeletedAt    gorm.DeletedAt         `gorm:"index" json:"-"`
 	Error        string                 `json:"error"`
 	Preset       string                 `json:"preset"`
-	UUID         string                 `json:"uuid"`
+	UUID         string                 `gorm:"index" json:"uuid"`
 	Name         string                 `json:"name"`
 	Description  string                 `json:"description"`
 	Path         string                 `json:"path"`
