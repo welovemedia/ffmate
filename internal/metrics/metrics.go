@@ -63,6 +63,7 @@ func histogramVec(name, help string, buckets []float64, labels ...string) *prome
 var (
 	BatchesCreated  = counter("batches_created_total", "Number of created batches")
 	BatchesFinished = counter("batches_finished_total", "Number of finished batches (all tasks of the batch reached a final state)")
+	BatchDuration   = histogram("batch_duration_seconds", "Time from the creation of a batch until its last task reached a final state", durationBuckets)
 
 	TasksCreated   = counterVec("tasks_created_total", "Number of created tasks by source (api or watchfolder)", "source")
 	TasksDeleted   = counter("tasks_deleted_total", "Number of deleted tasks")
@@ -260,7 +261,7 @@ var (
 
 // exposed lists every collector registered on Registry (also used by tests)
 var exposed = []prometheus.Collector{
-	BatchesCreated, BatchesFinished,
+	BatchesCreated, BatchesFinished, BatchDuration,
 	TasksCreated, TasksDeleted, TasksUpdated, TasksCanceled, TasksRestarted,
 	PresetsCreated, PresetsUpdated, PresetsDeleted,
 	WebhooksCreated, WebhooksUpdated, WebhooksDeleted,
