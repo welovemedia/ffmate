@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -112,8 +113,9 @@ func parsePruneKinds(args []string) ([]string, error) {
 // parseAge parses a duration (72h, 90m) or a number of days (30d)
 func parseAge(s string) (time.Duration, error) {
 	if days, ok := strings.CutSuffix(s, "d"); ok {
+		const maxAgeDays = math.MaxInt64 / int64(24*time.Hour)
 		n, err := strconv.Atoi(days)
-		if err != nil || n < 0 {
+		if err != nil || n < 0 || int64(n) > maxAgeDays {
 			return 0, fmt.Errorf("invalid age %q (expected e.g. 30d or 72h)", s)
 		}
 		return time.Duration(n) * 24 * time.Hour, nil

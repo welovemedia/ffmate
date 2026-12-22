@@ -72,7 +72,7 @@ func TestParseAge(t *testing.T) {
 		require.NoError(t, err, in)
 		assert.Equal(t, want, got, in)
 	}
-	for _, in := range []string{"", "d", "-1d", "-5h", "3w"} {
+	for _, in := range []string{"", "d", "-1d", "-5h", "3w", "106752d", "999999d"} {
 		_, err := parseAge(in)
 		assert.Error(t, err, in)
 	}
