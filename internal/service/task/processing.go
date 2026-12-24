@@ -189,15 +189,18 @@ func (s *Service) runProcessing(task *model.Task, processor *dto.PrePostProcessi
 	s.initializeProcessing(task, processor, processorType)
 
 	if err := s.handleSidecar(task, processor); err != nil {
-		return err
+		processor.Error = err.Error()
+		return s.finalizeProcessing(processor, processorType, task)
 	}
 
 	if err := s.handleScriptExecution(task, processor, processorType); err != nil {
-		return err
+		processor.Error = err.Error()
+		return s.finalizeProcessing(processor, processorType, task)
 	}
 
 	if err := s.reimportSidecarIfNeeded(task, processor, processorType); err != nil {
-		return err
+		processor.Error = err.Error()
+		return s.finalizeProcessing(processor, processorType, task)
 	}
 
 	return s.finalizeProcessing(processor, processorType, task)
