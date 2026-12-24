@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/welovemedia/ffmate/v2/internal/cfg"
 	"github.com/welovemedia/ffmate/v2/internal/database/model"
 	"github.com/welovemedia/ffmate/v2/internal/dto"
 )
@@ -106,4 +107,47 @@ func TestReimportSidecarSkippedWhenProcessorHasError(t *testing.T) {
 		Error:         "failed to write sidecar: permission denied",
 	}
 	assert.NoError(t, (&Service{}).reimportSidecarIfNeeded(task, missingProcessor, "pre"))
+}
+
+func TestRunProcessingRecordsSidecarErrorsAndFinishedAt(t *testing.T) {
+	cfg.Set("ffmate.ffmpeg", "ffmpeg")
+	dir := t.TempDir()
+	blocker := filepath.Join(dir, "not-a-dir")
+	assert.NoError(t, os.WriteFile(blocker, []byte("x"), 0600))
+
+	mkdirProc := &dto.PrePostProcessing{
+		SidecarPath: &dto.RawResolved{Raw: filepath.Join(blocker, "side.json")},
+	}
+	task := &model.Task{
+		UUID:          "sidecar-mkdir-err",
+		InputFile:     &dto.RawResolved{Raw: "/in.mp4", Resolved: "/in.mp4"},
+		OutputFile:    &dto.RawResolved{Raw: "/out.mp4", Resolved: "/out.mp4"},
+		PreProcessing: mkdirProc,
+	}
+
+	err := (&Service{}).runProcessing(task, mkdirProc, "pre")
+	assert.Error(t, err)
+	assert.NotEmpty(t, mkdirProc.Error)
+	assert.Positive(t, mkdirProc.FinishedAt)
+
+	badJSON := filepath.Join(dir, "bad.json")
+	reimportScript := filepath.Join(dir, "corrupt.sh")
+	assert.NoError(t, os.WriteFile(reimportScript, []byte("#!/bin/sh\nprintf '{invalid' > '"+badJSON+"'\n"), 0755))
+
+	reimportProc := &dto.PrePostProcessing{
+		SidecarPath:   &dto.RawResolved{Raw: badJSON},
+		ScriptPath:    &dto.RawResolved{Raw: reimportScript},
+		ImportSidecar: true,
+	}
+	task2 := &model.Task{
+		UUID:          "sidecar-reimport-err",
+		InputFile:     &dto.RawResolved{Raw: "/in.mp4", Resolved: "/in.mp4"},
+		OutputFile:    &dto.RawResolved{Raw: "/out.mp4", Resolved: "/out.mp4"},
+		PreProcessing: reimportProc,
+	}
+
+	err = (&Service{}).runProcessing(task2, reimportProc, "pre")
+	assert.Error(t, err)
+	assert.NotEmpty(t, reimportProc.Error)
+	assert.Positive(t, reimportProc.FinishedAt)
 }
