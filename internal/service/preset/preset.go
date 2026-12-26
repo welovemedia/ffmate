@@ -72,6 +72,9 @@ func (s *Service) Add(newPreset *dto.NewPreset) (*model.Preset, error) {
 		PostProcessing: newPreset.PostProcessing.ToPrePostProcessing(),
 	}
 	w, err := s.repository.Save(preset)
+	if err != nil {
+		return nil, err
+	}
 	debug.Preset.Info("created preset (uuid: %s)", w.UUID)
 
 	if newPreset.GlobalPresetName != "" {
@@ -83,7 +86,7 @@ func (s *Service) Add(newPreset *dto.NewPreset) (*model.Preset, error) {
 	s.webhookService.FireDirect(w.Webhooks, dto.PresetCreated, w.ToDTO())
 	s.websocketService.Broadcast(websocket.PresetCreated, w.ToDTO())
 
-	return w, err
+	return w, nil
 }
 
 func (s *Service) Update(uuid string, newPreset *dto.NewPreset) (*model.Preset, error) {
@@ -114,7 +117,7 @@ func (s *Service) Update(uuid string, newPreset *dto.NewPreset) (*model.Preset, 
 
 	w, err = s.repository.Save(w)
 	if err != nil {
-		debug.Preset.Error("failed to update preset (uuid: %s): %v", w.UUID, err)
+		debug.Preset.Error("failed to update preset (uuid: %s): %v", uuid, err)
 		return nil, err
 	}
 
